@@ -225,6 +225,21 @@ function smooth(pts) {
   }
   return d;
 }
+
+// Blickrichtung des Wagens: zur nächsten Stadt auf der Route (nicht nach dem Wegverlauf)
+function dirFor(r, f, x, prev) {
+  const Ls = [0]; r.edges.forEach((e, i) => { const l = lens(edgePts(e)); Ls.push(Ls[i] + l[l.length - 1]); });
+  const tot = Ls[Ls.length - 1], t = f * tot;
+  let k = 1; while (k < Ls.length - 1 && Ls[k] <= t + 1e-6) k++;
+  const dx = MP[r.nodes[k]][0] - x;
+  return Math.abs(dx) < 30 ? (prev || 1) : (dx < 0 ? -1 : 1);
+}
+function idleCart() {
+  const S = UI.S, M = UI.map, [x, y] = MP[S.loc]; let dir = x > 800 ? -1 : 1;
+  if (M.sel) { const r = E.routes(S, S.loc, M.sel)[M.ri]; const dx = MP[r.nodes[1]][0] - x; if (Math.abs(dx) >= 30) dir = dx < 0 ? -1 : 1; }
+  let cx = x + dir * 130; if (cx < 85 || cx > 940) cx = x - dir * 130;
+  return { x: cx, y: y - 30, dir };
+}
 const KNAME = { F: 'Feilschingen', A: 'Ankerstedt', N: 'Nebelbucht', H: 'Hammerhall', S: 'Sankt Humpen', B: 'Schnöselstein' };
 const LABOFF = { F: [0, 92], A: [20, 85], N: [0, 92], H: [0, 92], S: [40, 92], B: [0, 100] };
 function mapSVG(S, M) {
@@ -246,16 +261,16 @@ function mapSVG(S, M) {
     const [x, y] = MP[o], [dx, dy] = LABOFF[o]; const isSel = M.sel === o, can = !M.trav && o !== S.loc;
     const txt = KNAME[o]; const w = txt.length * 23 + 34;
     s += `<g ${can ? `data-a="pick" data-o="${o}"` : ''} style="cursor:pointer"><circle cx="${x}" cy="${y}" r="95" fill="#000" opacity="0"/>
-    <image href="bilder/symbole/sym_ort_${ORTSYM[o]}.png" x="${x - 62}" y="${y - 62}" width="124" height="124" preserveAspectRatio="xMidYMid meet" style="filter:drop-shadow(0 4px 5px rgba(0,0,0,.55))"/>
+    <image class="osym" data-o="${o}" href="bilder/symbole/sym_ort_${ORTSYM[o]}.png" x="${x - 62}" y="${y - 62}" width="124" height="124" preserveAspectRatio="xMidYMid meet" style="filter:drop-shadow(0 4px 5px rgba(0,0,0,.55));transform-origin:${x}px ${y}px;transform:scale(${M.lastSel === o ? 1.35 : 1})"/>
     <rect x="${x + dx - w / 2}" y="${y + dy - 28}" width="${w}" height="56" rx="12" fill="${isSel || (o === loc && M.trav) ? '#ffc432' : '#2a1608'}" opacity=".93" stroke="#ffc432" stroke-width="3"/>
     <text x="${x + dx}" y="${y + dy + 1}" font-family="Serif,Georgia,serif" font-weight="700" font-size="35" text-anchor="middle" dominant-baseline="middle" fill="${isSel || (o === loc && M.trav) ? '#2a1608' : '#f5e4c0'}">${txt}</text>`;
     if (can && !M.sel) s += `<circle cx="${x + dx + w / 2}" cy="${y + dy - 28}" r="22" fill="#ffc432" stroke="#2a1608" stroke-width="3"/><text x="${x + dx + w / 2}" y="${y + dy - 27}" font-family="Sans" font-weight="700" font-size="28" text-anchor="middle" dominant-baseline="middle" fill="#2a1608">${reach[o]}</text>`;
     s += `</g>`;
   }
   // Wagen
-  const [cx, cy] = M.trav ? [0, 0] : MP[S.loc]; const cimg = ['handkarren', 'haendlerwagen', 'zwergenkarren'][S.cart];
+  const IC = M.trav ? null : idleCart(); const cimg = ['handkarren', 'haendlerwagen', 'zwergenkarren'][S.cart];
   const cw = 150, ch = 150 * (S.cart === 0 ? 174 / 350 : S.cart === 1 ? 270 / 467 : 296 / 521);
-  s += `<g id="cart" transform="translate(${M.trav ? 0 : cx + (cx > 800 ? -130 : 130)},${M.trav ? 0 : cy - 30})"><g id="cartflip"><image href="bilder/karren/karren_${cimg}.png" x="${-cw / 2}" y="${-ch / 2}" width="${cw}" height="${ch}" filter="url(#cartf)"/></g></g></svg>`;
+  s += `<g id="cart" transform="translate(${M.trav ? 0 : IC.x},${M.trav ? 0 : IC.y})"><g id="cartflip"${!M.trav && IC.dir < 0 ? ' transform="scale(-1,1)"' : ''}><image href="bilder/karren/karren_${cimg}.png" x="${-cw / 2}" y="${-ch / 2}" width="${cw}" height="${ch}" filter="url(#cartf)"/></g></g></svg>`;
   return s;
 }
 function routeInfo(S, M) {
@@ -286,8 +301,8 @@ VIEWS.karte = v => {
   } else dock = routeInfo(S, M);
   return `${top(M.trav ? null : { to: 'ort', t: 'Ort' })}<div class="mapbox">${mapSVG(S, M)}</div><div class="dock">${dock}</div>`;
 };
-UI.AFTER.karte = () => { const M = UI.map; if (!M.trav) placeCartIdle(); else if (M.cartPos) setCart(M.cartPos[0], M.cartPos[1], M.cartPos[2]); const l = document.getElementById('tlog'); if (l) l.scrollTop = 9999; };
-function placeCartIdle() { const g = document.getElementById('cart'); if (!g) return; const S = UI.S; const [x, y] = MP[S.loc]; g.setAttribute('transform', `translate(${x + 100},${y - 40})`); }
+UI.AFTER.karte = () => { const M = UI.map; setTimeout(() => { document.querySelectorAll('#mapsvg .osym').forEach(im => { im.style.transform = 'scale(' + (im.dataset.o === M.sel ? 1.35 : 1) + ')'; }); M.lastSel = M.sel; }, 30); if (!M.trav) placeCartIdle(); else if (M.cartPos) setCart(M.cartPos[0], M.cartPos[1], M.cartPos[2]); const l = document.getElementById('tlog'); if (l) l.scrollTop = 9999; };
+function placeCartIdle() { const g = document.getElementById('cart'), f = document.getElementById('cartflip'); if (!g) return; const c = idleCart(); g.setAttribute('transform', `translate(${c.x},${c.y})`); if (f) f.setAttribute('transform', c.dir < 0 ? 'scale(-1,1)' : ''); }
 function setCart(x, y, dir) { const g = document.getElementById('cart'), f = document.getElementById('cartflip'); if (!g) return; UI.map.cartPos = [x, y, dir]; g.setAttribute('transform', `translate(${x},${y - 30})`); if (f) f.setAttribute('transform', dir < 0 ? 'scale(-1,1)' : ''); }
 ACT.pick = d => { UI.map.sel = d.o; UI.map.ri = 0; render(); };
 ACT.route = d => { UI.map.ri = +d.i; render(); };
@@ -303,13 +318,13 @@ function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 function animateCart(pts, f0, f1, ms) {
   return new Promise(res => {
     const t0 = performance.now();
-    function step(t) { const u = Math.min(1, (t - t0) / ms), e = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; const p = posAt(pts, f0 + (f1 - f0) * e); setCart(p[0], p[1], p[2]); if (u < 1) setTimeout(() => step(performance.now()), 16); else res(); }
+    function step(t) { const u = Math.min(1, (t - t0) / ms), e = u < .5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2; const ff = f0 + (f1 - f0) * e, p = posAt(pts, ff); const pv = UI.map.cartPos ? UI.map.cartPos[2] : 1; setCart(p[0], p[1], dirFor(UI.map.route, ff, p[0], pv)); if (u < 1) setTimeout(() => step(performance.now()), 16); else res(); }
     step(performance.now());
   });
 }
 async function runTravel() {
   const S = UI.S, M = UI.map, T = S.travel, pts = routePts(M.route);
-  const p0 = posAt(pts, 0); setCart(p0[0], p0[1], p0[2]);
+  const p0 = posAt(pts, 0); setCart(p0[0], p0[1], dirFor(M.route, 0, p0[0], 1));
   await sleep(400);
   while (!E.arrived(S)) {
     const f0 = Math.min(T.i, T.days) / T.days, f1 = Math.min(T.i + 1, T.days) / T.days;
