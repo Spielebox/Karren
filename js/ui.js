@@ -246,6 +246,7 @@ function mapSVG(S, M) {
     const [x, y] = MP[o], [dx, dy] = LABOFF[o]; const isSel = M.sel === o, can = !M.trav && o !== S.loc;
     const txt = KNAME[o]; const w = txt.length * 23 + 34;
     s += `<g ${can ? `data-a="pick" data-o="${o}"` : ''} style="cursor:pointer"><circle cx="${x}" cy="${y}" r="95" fill="#000" opacity="0"/>
+    <image href="bilder/symbole/sym_ort_${ORTSYM[o]}.png" x="${x - 62}" y="${y - 62}" width="124" height="124" preserveAspectRatio="xMidYMid meet" style="filter:drop-shadow(0 4px 5px rgba(0,0,0,.55))"/>
     <rect x="${x + dx - w / 2}" y="${y + dy - 28}" width="${w}" height="56" rx="12" fill="${isSel || (o === loc && M.trav) ? '#ffc432' : '#2a1608'}" opacity=".93" stroke="#ffc432" stroke-width="3"/>
     <text x="${x + dx}" y="${y + dy + 1}" font-family="Serif,Georgia,serif" font-weight="700" font-size="35" text-anchor="middle" dominant-baseline="middle" fill="${isSel || (o === loc && M.trav) ? '#2a1608' : '#f5e4c0'}">${txt}</text>`;
     if (can && !M.sel) s += `<circle cx="${x + dx + w / 2}" cy="${y + dy - 28}" r="22" fill="#ffc432" stroke="#2a1608" stroke-width="3"/><text x="${x + dx + w / 2}" y="${y + dy - 27}" font-family="Sans" font-weight="700" font-size="28" text-anchor="middle" dominant-baseline="middle" fill="#2a1608">${reach[o]}</text>`;
@@ -254,7 +255,7 @@ function mapSVG(S, M) {
   // Wagen
   const [cx, cy] = M.trav ? [0, 0] : MP[S.loc]; const cimg = ['handkarren', 'haendlerwagen', 'zwergenkarren'][S.cart];
   const cw = 150, ch = 150 * (S.cart === 0 ? 174 / 350 : S.cart === 1 ? 270 / 467 : 296 / 521);
-  s += `<g id="cart" transform="translate(${M.trav ? 0 : cx + 100},${M.trav ? 0 : cy - 40})"><g id="cartflip"><image href="bilder/karren/karren_${cimg}.png" x="${-cw / 2}" y="${-ch / 2}" width="${cw}" height="${ch}" filter="url(#cartf)"/></g></g></svg>`;
+  s += `<g id="cart" transform="translate(${M.trav ? 0 : cx + (cx > 800 ? -130 : 130)},${M.trav ? 0 : cy - 30})"><g id="cartflip"><image href="bilder/karren/karren_${cimg}.png" x="${-cw / 2}" y="${-ch / 2}" width="${cw}" height="${ch}" filter="url(#cartf)"/></g></g></svg>`;
   return s;
 }
 function routeInfo(S, M) {
