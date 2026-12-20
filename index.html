@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Karre">
 <meta name="theme-color" content="#2a1c12">
 <title>Alles auf eine Karre</title>
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="icon-192.png">
@@ -173,10 +174,14 @@ table.np td.w img{height:24px;width:30px;object-fit:contain;display:inline-block
 </head>
 <body>
 <div id="app"></div>
-<script src="js/daten.js"></script>
-<script src="js/engine.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/screens.js"></script>
-<script>UI.loadAll(); UI.start();</script>
+<script>
+// Skripte immer frisch laden (Zeitstempel verhindert veraltete Kopien im Browser-Speicher)
+(function(){var t=Date.now(),f=['daten','engine','ui','screens'],i=0;
+function next(){if(i>=f.length){UI.loadAll();UI.start();return;}
+var s=document.createElement('script');s.src='js/'+f[i++]+'.js?t='+t;s.onload=next;
+s.onerror=function(){document.body.insertAdjacentHTML('beforeend','<p style="color:#fff;padding:20px">Fehler beim Laden. Bitte Seite neu laden.</p>');};
+document.body.appendChild(s);}
+next();})();
+</script>
 </body>
 </html>
