@@ -116,7 +116,12 @@ function resume() {
   go('ort'); flushNotices();
 }
 Object.assign(UI, { resume });
-function flushNotices() { const S = UI.S; if (S.notices.length) { const t = S.notices.shift(); toast(t); } }
+function flushNotices() {
+  const S = UI.S; if (!S.notices.length) return;
+  const n = S.notices.shift();
+  if (typeof n === 'string') { toast(n); return; }
+  showIncident({ t: 'info', img: n.img, title: n.title, text: n.text }).then(() => flushNotices());
+}
 
 // ---------- Ortsansicht
 const FESTTXT = 'Bier, Rum, Honig und Käse sind etwa 30 % teurer';
@@ -173,6 +178,7 @@ VIEWS.ort = () => {
   <button class="menub" data-a="go" data-to="menu">${ico('einstellungen')}</button></div>
   <div class="acts">${acts}</div>${ortStates(S)}${extra}
   <div class="board"><div class="hd"><h2>Preistafel</h2><div class="qty">Menge ${qb}</div></div>
+  <div class="sub" style="margin:-2px 2px 4px">Dein Handel ändert die Preise erst, wenn du den Ort verlässt.</div>
   <div class="cols"><span></span><span></span><span>Preis</span><span>Verlauf</span><span>Karren</span><span></span><span></span></div>${rows}</div>
   ${last ? '<div class="banner warn mt">Letzter Tag! Verkaufe jetzt alles. Reisen geht nicht mehr, der Tag beenden wertet das Spiel.</div>' : ''}</div>
   <div class="foot"><button class="btn gold row g1" style="margin:0" data-a="go" data-to="karte"><img src="bilder/symbole/sym_kompass.png">Reisen</button>
@@ -297,11 +303,13 @@ function routeInfo(S, M) {
     if (n.kind === 'bau' && n.to >= S.day) warn += `<div class="note">${ico('wegschild', 16)} Baustelle auf ${KNAME[n.e[0]]}–${KNAME[n.e[1]]}: +1 Tag (gemeldet)</div>`;
     if (n.kind === 'rob') { const rem = n.rem - n.age - (S.day - n.got); warn += `<div class="note">${ico('raeuber', 16)} Räuber gesichtet auf ${KNAME[n.e[0]]}–${KNAME[n.e[1]]}: ${rem > 0 ? 'noch ca. ' + dayLabel(rem) : 'vermutlich vorbei'}</div>`; }
   }
+  const need = E.wageNeed(S, r.days), short = (S.guard || S.mule) && S.cash < need;
+  if (short) warn += `<div class="note" style="background:#f3c9c0;border-color:#b5382a">${ico('taler', 16)} <b>Lohn nicht gedeckt:</b> Für diese Reise brauchst du ${fmt(need)} Taler für die Löhne, du hast ${fmt(S.cash)}. ${[S.guard ? (S.guard === 2 ? 'Der Söldner' : 'Der Raufbold') : '', S.mule ? 'das Maultier' : ''].filter(Boolean).join(' und ')} ${S.guard && S.mule ? 'gehen' : 'geht'} dann verloren. Verkaufe vorher Ware oder fahre später.</div>`;
   const arrDay = S.day + r.days, late = !S.ext && arrDay > S.limit;
   const chips = rs.length > 1 ? `<div class="seg" style="margin:4px 0">${rs.map((x, i) => `<button class="${i === M.ri ? 'on' : ''}" data-a="route" data-i="${i}">über ${KNAME[x.nodes[1]]}</button>`).join('')}</div>` : '';
   return `<div class="panel" style="margin:0"><h2 style="font-size:17px">Nach ${M.sel === 'B' ? 'Burg Schnöselstein' : KNAME[M.sel]}</h2>
   <div class="sub">${dayLabel(r.days)}${via.length ? ' · über ' + via.join(', ') : ''}${S.mule && r.base >= 2 ? ' · Maultier spart 1 Tag' : ''} · Ankunft Tag ${arrDay}</div>${chips}${warn}
-  <button class="btn gold ${late ? 'dis' : ''}" style="margin:8px 0 0" data-a="go_trip">${late ? 'Zu spät: das Spiel endet vorher' : 'Aufbrechen'}</button></div>`;
+  <button class="btn gold ${late ? 'dis' : ''}" style="margin:8px 0 0" data-a="go_trip">${late ? 'Zu spät: das Spiel endet vorher' : (short && !M.warned ? 'Trotzdem aufbrechen' : 'Aufbrechen')}</button></div>`;
 }
 VIEWS.karte = v => {
   const S = UI.S, M = UI.map;
@@ -319,12 +327,14 @@ VIEWS.karte = v => {
 UI.AFTER.karte = () => { const M = UI.map; setTimeout(() => { document.querySelectorAll('#mapsvg .osym').forEach(im => { im.style.transform = 'scale(' + (im.dataset.o === M.sel ? 1.35 : 1) + ')'; }); M.lastSel = M.sel; }, 30); if (!M.trav) placeCartIdle(); else if (M.cartPos) setCart(M.cartPos[0], M.cartPos[1], M.cartPos[2]); const l = document.getElementById('tlog'); if (l) l.scrollTop = 9999; };
 function placeCartIdle() { const g = document.getElementById('cart'), f = document.getElementById('cartflip'); if (!g) return; const c = idleCart(); g.setAttribute('transform', `translate(${c.x},${c.y})`); if (f) f.setAttribute('transform', c.dir < 0 ? 'scale(-1,1)' : ''); }
 function setCart(x, y, dir) { const g = document.getElementById('cart'), f = document.getElementById('cartflip'); if (!g) return; UI.map.cartPos = [x, y, dir]; g.setAttribute('transform', `translate(${x},${y - 30})`); if (f) f.setAttribute('transform', dir < 0 ? 'scale(-1,1)' : ''); }
-ACT.pick = d => { UI.map.sel = d.o; UI.map.ri = 0; render(); };
-ACT.route = d => { UI.map.ri = +d.i; render(); };
+ACT.pick = d => { UI.map.sel = d.o; UI.map.ri = 0; UI.map.warned = false; render(); };
+ACT.route = d => { UI.map.ri = +d.i; UI.map.warned = false; render(); };
 ACT.tempo = () => { const o = ['langsam', 'normal', 'schnell']; UI.cfg.speed = o[(o.indexOf(UI.cfg.speed) + 1) % 3]; saveCfg(); render(); };
 ACT.go_trip = () => {
   const S = UI.S, M = UI.map; const r = E.routes(S, S.loc, M.sel)[M.ri];
   if (!S.ext && S.day + r.days > S.limit) return;
+  if ((S.guard || S.mule) && S.cash < E.wageNeed(S, r.days) && !M.warned) { M.warned = true; render(); return; }
+  M.warned = false;
   E.startTravel(S, r); M.trav = true; M.log = [['wegschild', `Tag ${S.day}: Abreise aus ${KNAME[S.loc]}.`]]; M.route = r; M.cartPos = null; render(); runTravel();
 };
 ACT.karte_open = () => { UI.map = { sel: null, ri: 0, trav: false, log: [] }; };
@@ -337,16 +347,25 @@ function animateCart(pts, f0, f1, ms) {
     step(performance.now());
   });
 }
+async function travelNotices(M) {
+  const S = UI.S;
+  while (S.notices.length) {
+    const n = S.notices.shift();
+    if (typeof n === 'string') { M.log.push(['zeit', n]); continue; }
+    await showIncident({ t: 'info', img: n.img, title: n.title, text: n.text }); M.log.push(['taler', n.title + '.']);
+  }
+}
 async function runTravel() {
   const S = UI.S, M = UI.map, T = S.travel, pts = routePts(M.route);
   const p0 = posAt(pts, 0); setCart(p0[0], p0[1], dirFor(M.route, 0, p0[0], 1));
-  await sleep(400);
+  await sleep(400); await travelNotices(M);
   while (!E.arrived(S)) {
     const f0 = Math.min(T.i, T.days) / T.days, f1 = Math.min(T.i + 1, T.days) / T.days;
     if (f1 > f0) await animateCart(pts, f0, f1, speedMs()); else await sleep(speedMs() * .6);
     const st = E.travelStep(S);
     const dd = S.day;
     M.log.push(['zeit', `Tag ${dd}: ${T.i <= T.days ? 'Der Wagen rollt weiter …' : 'Es geht weiter.'}`]); render();
+    await travelNotices(M);
     for (const inc of st.incidents) {
       await showIncident(inc);
       M.log.push([logIcon(inc), logText(inc)]); E.checkEnd(S); if (S.ended) break;
@@ -422,8 +441,8 @@ function overlayHTML(o) {
   return card(title, sub, img, text, foot, btns);
 }
 function card(title, sub, img, text, foot, btns) {
-  const src = img ? (img.startsWith('bilder') ? img : `bilder/ereignisse/ereignis_${IMG[img] || img}.png`) : '';
-  return `<div class="ovl"><div class="card"><h2>${title}</h2>${sub ? `<div class="st">${sub}</div>` : ''}${src ? `<img class="pic" src="${src}" alt="">` : ''}<div class="tx">${text}</div>${foot ? `<div class="ft">${foot}</div>` : ''}${btns}</div></div>`;
+  const src = img ? (img.startsWith('bilder') ? img : `bilder/ereignisse/ereignis_${IMG[img] || img.replace(/^ereignis_/, '')}.png`) : '';
+  return `<div class="ovl"><div class="card"><h2>${title}</h2>${sub ? `<div class="st">${sub}</div>` : ''}${src ? `<img class="pic" src="${src}" onerror="this.onerror=null;this.src='bilder/ereignisse/ereignis_wagenrad.png'" alt="">` : ''}<div class="tx">${text}</div>${foot ? `<div class="ft">${foot}</div>` : ''}${btns}</div></div>`;
 }
 ACT.opt = d => {
   const o = UI.ovl, inc = o.inc; if (o.res) return; const S = UI.S;

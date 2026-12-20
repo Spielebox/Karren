@@ -25,7 +25,7 @@ const GRUND = WAREN.map((w, k) => Math.round(ORTE.reduce((s, o) => s + w.b * OF[
 const EDGES = ['AN', 'AF', 'NF', 'FH', 'FS', 'SB', 'BH'];
 const CAPS = [20, 40, 60];
 const CARTS = ['Handkarren', 'Händlerwagen', 'Zwergenkarren'];
-const P = { slip: 0.010, recov: 0.85, sig: 0.05, pEv: 0.05, evLo: 0.6, evHi: 1.6, interest: 0.02, pTrav: 0.22,
+const P = { resetP: 0, deferred: 1, spread: 0, slip: 0.020, recov: 0.85, sig: 0.05, pEv: 0.05, evLo: 0.6, evHi: 1.6, interest: 0.02, pTrav: 0.22,
   shRob: 0.35, shObs: 0.35, shLuck: 0.20, rob: 0.10, robVar: 0.20, loan: 0.5, startCash: 500,
   wage: { 1: 8, 2: 25, mule: 6 }, price: { cart1: 150, cart2: 700, mule: 700, g1: 100, g2: 400 },
   protect: { 1: 0.75, 2: 0.95 } };
@@ -110,7 +110,7 @@ function record(S) { ORTE.forEach(o => WAREN.forEach((w, k) => { const h = S.his
 function worldStep(S) {
   S.day++;
   for (const o of ORTE) {
-    for (let k = 0; k < NW; k++) { S.dev[o][k] = 0.75 * S.dev[o][k] + P.sig * gauss(S); S.imp[o][k] *= P.recov; }
+    for (let k = 0; k < NW; k++) { S.dev[o][k] = 0.75 * S.dev[o][k] + P.sig * gauss(S); S.imp[o][k] = (P.resetP && S.imp[o][k] !== 0 && rnd(S) < P.resetP) ? 0 : S.imp[o][k] * P.recov; }
     if (rnd(S) < P.pEv) S.events.push({ o, k: ri(S, NW), dir: rnd(S) < 0.5 ? -1 : 1, start: S.day + 2 + ri(S, 5) });
     // Zustände des Ortes (einer zur Zeit)
     if (!P.noStates && !S.ost.some(e => e.o === o && e.to >= S.day)) {
@@ -137,47 +137,52 @@ function worldStep(S) {
 function cargoUnits(S) { return S.cargo.reduce((a, b) => a + b, 0); }
 function cargoValue(S) { return S.cargo.reduce((s, n, k) => s + n * WAREN[k].b, 0); }
 function wealth(S) { return Math.round(S.cash - S.debt + cargoValue(S)); }
-function rankLimit(w) { return w < 5000 ? 0 : w < 9000 ? 1 : w < 14000 ? 2 : 3; }
-function rankZiel(d) { return d <= 30 ? 3 : d <= 42 ? 2 : d <= 65 ? 1 : 0; }
+function rankLimit(w) { return w < 6000 ? 0 : w < 10500 ? 1 : w < 16500 ? 2 : 3; }
+function rankZiel(d) { return d <= 20 ? 3 : d <= 28 ? 2 : d <= 45 ? 1 : 0; }
 const RANGNAME = ['Lehrling', 'Händler', 'Kaufmann', 'Handelsfürst'];
 
 // ---------- Handel
+// Preiswirkung deiner Geschäfte: bei P.deferred erst beim Verlassen des Ortes
+function addImp(S, k, v) { if (P.deferred) { S.pend = S.pend || {}; (S.pend[S.loc] = S.pend[S.loc] || WAREN.map(() => 0))[k] += v; } else S.imp[S.loc][k] += v; }
+function flushImp(S) { if (!S.pend) return; for (const o in S.pend) { for (let k = 0; k < NW; k++) S.imp[o][k] += S.pend[o][k]; } S.pend = null; }
 function buy(S, k, n) {
   if (closed(S)) return { ok: false, why: 'Markt geschlossen' };
-  const free = S.cap - cargoUnits(S); const p0 = priceRaw(S, S.loc, k), sl = slipOf(S);
+  const free = S.cap - cargoUnits(S); const p0 = priceRaw(S, S.loc, k), slr = slipOf(S), sl = P.deferred ? 0 : slr;
   n = Math.min(n, free); let cost = 0, i = 0;
   for (; i < n; i++) { const c = p0 * Math.exp(sl * i); if (Math.round(cost + c) > S.cash) break; cost += c; }
   n = i; if (n <= 0) return { ok: false, why: free <= 0 ? 'Karren voll' : 'Zu wenig Taler' };
-  cost = Math.round(cost); S.cash -= cost; S.cargo[k] += n; S.imp[S.loc][k] += sl * n; S.today.bought += cost;
+  cost = Math.round(cost); S.cash -= cost; S.cargo[k] += n; addImp(S, k, slr * n); S.today.bought += cost;
   S.know[S.loc] = { day: S.day, p: prices(S, S.loc) };
   return { ok: true, n, cost };
 }
 function sell(S, k, n) {
   if (closed(S)) return { ok: false, why: 'Markt geschlossen' };
   n = Math.min(n, S.cargo[k]); if (n <= 0) return { ok: false, why: 'Nichts zu verkaufen' };
-  const p0 = priceRaw(S, S.loc, k), sl = slipOf(S); let sum = 0;
+  const p0 = priceRaw(S, S.loc, k), slr = slipOf(S), sl = P.deferred ? 0 : slr; let sum = 0;
   for (let i = 0; i < n; i++) sum += p0 * Math.exp(-sl * i);
-  sum = Math.round(sum); S.cash += sum; S.cargo[k] -= n; S.imp[S.loc][k] -= sl * n; S.today.sold += sum;
+  sum = Math.round(sum * (1 - P.spread)); S.cash += sum; S.cargo[k] -= n; addImp(S, k, -slr * n); S.today.sold += sum;
   S.know[S.loc] = { day: S.day, p: prices(S, S.loc) };
   return { ok: true, n, sum };
 }
 function quote(S, k, n, isBuy) {
-  const p0 = priceRaw(S, S.loc, k), sl = slipOf(S); let s = 0;
+  const p0 = priceRaw(S, S.loc, k), sl = P.deferred ? 0 : slipOf(S); let s = 0;
   for (let i = 0; i < n; i++) s += isBuy ? p0 * Math.exp(sl * i) : p0 * Math.exp(-sl * i);
-  return Math.round(s);
+  return Math.round(isBuy ? s : s * (1 - P.spread));
 }
 
 // ---------- Löhne, Tageswechsel
+// Bargeld, das für die Löhne einer Reise von d Tagen gebraucht wird (der letzte Reisetag wird erst später fällig)
+function wageNeed(S, d) { return S.wageDue + Math.max(0, d - 1) * wagePerDay(S); }
 function wagePerDay(S) { return (S.guard ? P.wage[S.guard] : 0) + (S.mule ? P.wage.mule : 0); }
 function settleWages(S) {
   if (S.wageDue <= 0) return;
   if (S.cash >= S.wageDue) { S.cash -= S.wageDue; S.today.wages += S.wageDue; }
   else {
-    const gone = [];
-    if (S.guard) gone.push(S.guard === 2 ? 'Der Söldner' : 'Der Raufbold');
-    if (S.mule) { gone.push('Das Maultier'); S.cash += Math.round(P.price.mule / 2); }
+    const gone = []; let img = '';
+    if (S.guard) { gone.push(S.guard === 2 ? 'Der Söldner' : 'Der Raufbold'); img = 'bilder/figuren/fig_' + (S.guard === 2 ? 'soeldner' : 'raufbold') + '.png'; }
+    if (S.mule) { gone.push('Das Maultier'); S.cash += Math.round(P.price.mule / 2); if (!img) img = 'bilder/symbole/sym_maultier.png'; }
     S.guard = 0; S.mule = false;
-    S.notices.push(gone.join(' und ') + (gone.length > 1 ? ' sind' : ' ist') + ' weg: Der Lohn konnte nicht gezahlt werden.');
+    S.notices.push({ t: 'weg', img, title: gone.map((g, i) => i ? g.toLowerCase() : g).join(' und ') + (gone.length > 1 ? ' sind weg' : ' ist weg'), text: 'Der Lohn von ' + S.wageDue + ' Talern konnte nicht gezahlt werden.' + (gone.includes('Das Maultier') ? ' Das Maultier wurde für die Hälfte des Preises verkauft.' : '') });
   }
   S.wageDue = 0;
 }
@@ -231,7 +236,7 @@ function endDay(S) {
 
 // ---------- Reise
 function startTravel(S, route) {
-  settleWages(S);
+  settleWages(S); flushImp(S);
   S.travel = { from: S.loc, to: route.nodes[route.nodes.length - 1], nodes: route.nodes, edges: route.edges, base: route.base, days: route.days, i: 0, extra: 0 };
   S.stats.trips++;
   return S.travel;
@@ -300,7 +305,7 @@ function travelStep(S) {
     for (let j = a; j < b; j++) {
       const e = T.edges[j];
       for (const w of S.wst) if (w.e === e.id && S.day >= w.from && S.day <= w.to) {
-        if (w.type === 'bau') { T.extra++; inc.push({ t: 'info', img: 'ereignis_wagenrad', title: 'Baustelle', text: 'Auf dem Weg ' + ONAME[e.from] + '–' + ONAME[e.to] + ' wird gebaut. Du brauchst einen Tag länger.', icon: 'sym_wegschild' }); }
+        if (w.type === 'bau') { T.extra++; inc.push({ t: 'info', img: 'ereignis_baustelle', title: 'Baustelle', text: 'Auf dem Weg ' + ONAME[e.from] + '–' + ONAME[e.to] + ' wird gebaut. Du brauchst einen Tag länger.', icon: 'sym_wegschild' }); }
         if (w.type === 'rob' && !w.hit) {
           w.hit = true; w.to = S.day - 1; // Bande ist nach dem ersten Treffen weg (auch wenn man durchkommt)
           if (rnd(S) < 0.85) inc.push(incRaeuber(S, true, e)); else inc.push({ t: 'info', img: 'ereignis_raeuber', title: 'Glück gehabt', text: 'Auf dem Weg ' + ONAME[e.from] + '–' + ONAME[e.to] + ' sollten Räuber lauern. Du kommst unbehelligt durch.', icon: 'sym_raeuber' });
@@ -497,6 +502,6 @@ root.Engine = { ORTE, ONAME, WAREN, NW, OF, GRUND, EDGES, CAPS, CARTS, P, RANGNA
   newGame, price, prices, priceRaw, evMult, ostateAt, closed, wealth, cargoUnits, cargoValue, rankLimit, rankZiel, buy, sell, quote,
   tick, endDay, checkEnd, startExtension, newDayState, dist, routes, edgeId, startTravel, travelStep, arrived, arrive, resolve, payTax,
   muleReady, hindernisCosts, hearGossip, buyRound, buyTip, tipPrice, makeRumor, runningEvents, postFee, postPriceAll, buyPost, buyPostAll,
-  creditLimit, creditFree, borrow, repay, canBuy, upgrade, dismiss, giveMule, wagePerDay, settleWages, noteAlive, rnd, ri, pick };
+  creditLimit, creditFree, borrow, repay, canBuy, upgrade, dismiss, giveMule, wagePerDay, wageNeed, settleWages, noteAlive, rnd, ri, pick };
 if (typeof module !== 'undefined') module.exports = root.Engine;
 })(typeof window !== 'undefined' ? window : globalThis);
