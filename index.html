@@ -30,9 +30,9 @@ button{font:inherit;color:inherit;border:0;padding:0;background:none;cursor:poin
 .chip.cTag{flex:.85}.chip.cTal{flex:1.45}.chip.cKar{flex:1}
 .chip img{height:30px;width:auto;flex:none}
 .chip>div:last-child{min-width:0;flex:1;overflow:hidden}
-.chip .l{font-size:9px;letter-spacing:.5px;color:#d2b478;line-height:1}
+.chip .l{white-space:nowrap;font-size:9px;letter-spacing:.5px;color:#d2b478;line-height:1}
 .chip .v{font-size:16px;color:var(--gold);line-height:1.15;white-space:nowrap}
-.backb{flex:none;background:var(--gold);border:2px solid var(--dark);border-radius:9px;padding:0 9px;font-size:13px;color:var(--dark);height:46px}
+.backb{flex:none;background:var(--gold);border:2px solid var(--dark);border-radius:9px;padding:0 7px;font-size:12.5px;color:var(--dark);height:46px}
 .toptitle{flex:1;text-align:right;align-self:center;color:var(--gold);font-family:'Serif';font-size:19px;padding-right:6px}
 .main{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:8px 8px 6px;-webkit-overflow-scrolling:touch}
 .foot{flex:none;padding:6px 8px calc(8px + env(safe-area-inset-bottom));display:flex;gap:8px}
@@ -106,7 +106,7 @@ button{font:inherit;color:inherit;border:0;padding:0;background:none;cursor:poin
 .mapbox svg .osym{transition:transform .45s ease}
 .mapbox svg{max-width:100%;max-height:100%;border:3px solid #be8c3c;border-radius:6px;background:#1a2a1a}
 .dock .c.sub{color:var(--cream)}
-.dock{flex:none;min-height:222px;padding:6px 8px calc(8px + env(safe-area-inset-bottom))}
+.dock{flex:none;overflow-y:auto;overscroll-behavior:contain;transition:height .4s ease;padding:6px 8px calc(8px + env(safe-area-inset-bottom))}
 .prog{display:flex;border:2px solid var(--dark);border-radius:13px;overflow:hidden;background:#d6bd8c;margin:6px 0}
 .prog div{flex:1;text-align:center;padding:2px;font-size:12px;border-right:1px solid var(--dark)}
 .prog div.on{background:var(--gold)}
@@ -173,6 +173,7 @@ table.np td.w img{height:24px;width:30px;object-fit:contain;display:inline-block
 .seg{display:flex;gap:4px}.seg button{flex:1;padding:5px;border-radius:8px;border:2px solid #b59660;background:#e4cc9c;font-size:12px}.seg button.on{background:var(--gold);border-color:var(--dark)}
 .rang{display:flex;align-items:center;gap:8px}
 .rang img{height:64px}
+@media (max-width:380px){.chip{gap:4px;padding:4px 5px}.chip img{height:24px}.backb{padding:0 5px}}
 @media (min-width:420px){.chip .v{font-size:17px}.ortimg{height:170px}}
 </style>
 </head>
