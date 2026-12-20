@@ -43,7 +43,7 @@ function render() {
   fitAll();
 }
 // Zahlen passen sich der Feldbreite an: Schrift schrumpft, bis nichts mehr übersteht
-const FITSEL = [['.chip .v', 1], ['.prow .pr', 0], ['.prow .ld', 0], ['.stat3 b', 0], ['.fitme', 0]];
+const FITSEL = [['.chip .v', 1], ['.chip .l', 1], ['.prow .pr', 0], ['.prow .ld', 0], ['.stat3 b', 0], ['.fitme', 0]];
 function fitAll() {
   for (const [sel, up] of FITSEL) document.querySelectorAll(sel).forEach(el => {
     const box = up ? el.parentElement : el; el.style.fontSize = '';
@@ -322,9 +322,16 @@ VIEWS.karte = v => {
     <div class="prog">${segs}</div><div class="sub">Reisetagebuch</div><div class="log" id="tlog">${M.log.map(l => `<div>${ico(l[0], 20)}<span>${l[1]}</span></div>`).join('')}</div>
     <div class="flex gap mt"><button class="btn g1 dis" style="margin:0">Reise läuft …</button><button class="btn gold" style="margin:0;width:110px" data-a="tempo">Tempo<small>${UI.cfg.speed}</small></button></div></div>`;
   } else dock = routeInfo(S, M);
-  return `${top(M.trav ? null : { to: 'ort', t: 'Ort' })}<div class="mapbox">${mapSVG(S, M)}</div><div class="dock">${dock}</div>`;
+  return `${top(M.trav ? null : { to: 'ort', t: 'Ort' })}<div class="mapbox">${mapSVG(S, M)}</div><div class="dock" id="dock" style="${UI.dockH != null ? 'height:' + UI.dockH + 'px' : ''}"><div class="dockin">${dock}</div></div>`;
 };
-UI.AFTER.karte = () => { const M = UI.map; setTimeout(() => { document.querySelectorAll('#mapsvg .osym').forEach(im => { im.style.transform = 'scale(' + (im.dataset.o === M.sel ? 1.35 : 1) + ')'; }); M.lastSel = M.sel; }, 30); if (!M.trav) placeCartIdle(); else if (M.cartPos) setCart(M.cartPos[0], M.cartPos[1], M.cartPos[2]); const l = document.getElementById('tlog'); if (l) l.scrollTop = 9999; };
+function sizeDock() {
+  const d = document.getElementById('dock'); if (!d) return; const inner = d.firstElementChild;
+  const cs = getComputedStyle(d), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  const cap = Math.round($app.clientHeight * 0.36), target = Math.min(Math.ceil(inner.offsetHeight + pad), cap);
+  if (UI.dockH == null) { d.style.transition = 'none'; d.style.height = target + 'px'; UI.dockH = target; void d.offsetHeight; d.style.transition = ''; return; }
+  setTimeout(() => { d.style.height = target + 'px'; UI.dockH = target; }, 30);
+}
+UI.AFTER.karte = () => { const M = UI.map; sizeDock(); setTimeout(() => { document.querySelectorAll('#mapsvg .osym').forEach(im => { im.style.transform = 'scale(' + (im.dataset.o === M.sel ? 1.35 : 1) + ')'; }); M.lastSel = M.sel; }, 30); if (!M.trav) placeCartIdle(); else if (M.cartPos) setCart(M.cartPos[0], M.cartPos[1], M.cartPos[2]); const l = document.getElementById('tlog'); if (l) l.scrollTop = 9999; };
 function placeCartIdle() { const g = document.getElementById('cart'), f = document.getElementById('cartflip'); if (!g) return; const c = idleCart(); g.setAttribute('transform', `translate(${c.x},${c.y})`); if (f) f.setAttribute('transform', c.dir < 0 ? 'scale(-1,1)' : ''); }
 function setCart(x, y, dir) { const g = document.getElementById('cart'), f = document.getElementById('cartflip'); if (!g) return; UI.map.cartPos = [x, y, dir]; g.setAttribute('transform', `translate(${x},${y - 30})`); if (f) f.setAttribute('transform', dir < 0 ? 'scale(-1,1)' : ''); }
 ACT.pick = d => { UI.map.sel = d.o; UI.map.ri = 0; UI.map.warned = false; render(); };
@@ -385,9 +392,9 @@ function logText(inc) {
 UI.ACT.karte_reset = () => { UI.map = { sel: null, ri: 0, trav: false, log: [] }; };
 const _go = go;
 // Karte neu öffnen: Auswahl zurücksetzen
-const origGo = UI.go; UI.go = function (n, ex) { if (n === 'karte' && !(UI.map && UI.map.trav)) UI.map = { sel: null, ri: 0, trav: false, log: [] }; return origGo(n, ex); };
+const origGo = UI.go; UI.go = function (n, ex) { if (n === 'karte' && !(UI.map && UI.map.trav)) { UI.map = { sel: null, ri: 0, trav: false, log: [] }; UI.dockH = null; } return origGo(n, ex); };
 // ACT.go verwendet go() lokal, daher Hook dort:
-ACT.go = d => { if (d.to === 'menu') { save(); UI.save0 = loadSave(); } if (d.to === 'karte' && !(UI.map && UI.map.trav)) UI.map = { sel: null, ri: 0, trav: false, log: [] }; go(d.to, { from: UI.view.n }); };
+ACT.go = d => { if (d.to === 'menu') { save(); UI.save0 = loadSave(); } if (d.to === 'karte' && !(UI.map && UI.map.trav)) { UI.map = { sel: null, ri: 0, trav: false, log: [] }; UI.dockH = null; } go(d.to, { from: UI.view.n }); };
 
 // ---------- Ereignisse (Overlay)
 const IMG = { raeuber: 'raeuber', baum: 'baum', schafherde: 'schafherde', wagenrad: 'wagenrad', matsch: 'matsch', faehrmann: 'faehrmann', schatz: 'schatztruhe', rueckenwind: 'rueckenwind', geschenk: 'begegnung', kunde: 'begegnung', markt: 'markttag', karawane: 'karawane', prediger: 'prediger', steuer: 'steuereintreber' };
