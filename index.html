@@ -27,7 +27,9 @@ button{font:inherit;color:inherit;border:0;padding:0;background:none;cursor:poin
 /* Kopfleiste */
 .top{flex:none;display:flex;gap:6px;padding:7px 7px 7px;background:var(--brown);border-bottom:3px solid var(--gold)}
 .chip{flex:1;min-width:0;display:flex;align-items:center;gap:6px;background:var(--dark);border:2px solid #be8c3c;border-radius:9px;padding:4px 6px;height:46px}
+.chip.cTag{flex:.85}.chip.cTal{flex:1.45}.chip.cKar{flex:1}
 .chip img{height:30px;width:auto;flex:none}
+.chip>div:last-child{min-width:0;flex:1;overflow:hidden}
 .chip .l{font-size:9px;letter-spacing:.5px;color:#d2b478;line-height:1}
 .chip .v{font-size:16px;color:var(--gold);line-height:1.15;white-space:nowrap}
 .backb{flex:none;background:var(--gold);border:2px solid var(--dark);border-radius:9px;padding:0 9px;font-size:13px;color:var(--dark);height:46px}
@@ -85,8 +87,9 @@ button{font:inherit;color:inherit;border:0;padding:0;background:none;cursor:poin
 .prow .wn{font-size:12px;line-height:1.1;overflow:hidden;word-break:break-word}
 .prow .tag{display:inline-block;margin-top:2px;font-size:9px;color:#fff;border-radius:8px;padding:1px 6px}
 .tag.g{background:var(--down)}.tag.t{background:var(--up)}
+.prow .pr,.prow .ld{min-width:0;overflow:hidden;white-space:nowrap}
 .prow .pr{text-align:right;font-size:17px;line-height:1}
-.prow .pr small{display:block;font-size:10px;margin-top:2px}
+.prow .pr small{display:block;font-size:.6em;margin-top:2px}
 .up{color:var(--up)}.dn{color:var(--down)}.fl{color:#6e5a46}
 .prow .ld{height:32px;display:flex;align-items:center;justify-content:center;border-radius:7px;font-size:15px}
 .prow .ld.has{background:var(--dark);color:var(--gold)}
