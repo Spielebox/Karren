@@ -74,7 +74,7 @@ function bannerSVG(text, size, dy) {
 UI.bannerSVG = bannerSVG;
 
 // ---------- Splash und Menü
-VIEWS.splash = () => `<div class="splash" data-a="splashgo"><img class="bg" src="bilder/titelbild.png" alt="">${bannerSVG('Alles auf eine Karre', 128, 22)}<div class="tap">Tippen zum Starten</div></div>`;
+VIEWS.splash = () => `<div class="splash" data-a="splashgo"><img class="bg" src="bilder/titelbild.png?v=3" alt="">${bannerSVG('Alles auf eine Karre', 128, 22)}<div class="tap">Tippen zum Starten</div></div>`;
 ACT.splashgo = () => go('menu');
 VIEWS.menu = v => {
   const S = UI.S0, sv = UI.save0; const mode = UI.modeSel || 'limit';
