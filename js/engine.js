@@ -100,6 +100,8 @@ function newGame(mode, seed) {
   // sechs Tage Vorgeschichte für Preisverlauf
   S.day = -4; record(S);
   for (let i = 0; i < 5; i++) worldStep(S);
+  // am Starttag ist der Markt in Feilschingen immer offen
+  S.ost = S.ost.filter(e => !(e.type === 'feiertag' && e.o === S.loc && e.from <= S.day && e.to >= S.day));
   S.know.F = { day: 1, p: prices(S, 'F') };
   S.today.w0 = wealth(S);
   return S;
