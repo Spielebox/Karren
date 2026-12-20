@@ -40,7 +40,22 @@ function render() {
   $app.innerHTML = html;
   const m = $app.querySelector('.main'); if (m && v.keepScroll) m.scrollTop = st;
   const af = UI.AFTER[v.n]; if (af) af(v);
+  fitAll();
 }
+// Zahlen passen sich der Feldbreite an: Schrift schrumpft, bis nichts mehr übersteht
+const FITSEL = [['.chip .v', 1], ['.prow .pr', 0], ['.prow .ld', 0], ['.stat3 b', 0], ['.fitme', 0]];
+function fitAll() {
+  for (const [sel, up] of FITSEL) document.querySelectorAll(sel).forEach(el => {
+    const box = up ? el.parentElement : el; el.style.fontSize = '';
+    const base = parseFloat(getComputedStyle(el).fontSize); let z = base;
+    while (box.scrollWidth > box.clientWidth + 0.5 && z > base * 0.5) { z -= 0.5; el.style.fontSize = z + 'px'; }
+  });
+}
+UI.fitAll = fitAll;
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitAll());
+if (document.fonts) document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', () => fitAll());
+window.addEventListener('resize', () => fitAll());
+if (window.ResizeObserver) new ResizeObserver(() => fitAll()).observe(document.documentElement);
 function go(n, extra) { UI.view = Object.assign({ n }, extra || {}); UI.tmsg = null; render(); }
 function toast(t) { UI.tmsg = t; render(); clearTimeout(UI._tt); UI._tt = setTimeout(() => { UI.tmsg = null; render(); }, 2200); }
 Object.assign(UI, { render, go, toast });
@@ -54,9 +69,9 @@ function top(back, title) {
   const S = UI.S;
   const tag = S.ext ? `${S.day}` : `${Math.min(S.day, S.limit)}/${S.limit}`;
   const b = back ? `<button class="backb" data-a="back" data-to="${back.to}">◀ ${back.t}</button>` : '';
-  const chips = `<div class="chip">${ico('zeit')}<div><div class="l">TAG</div><div class="v">${tag}</div></div></div>
-    <div class="chip">${ico('taler')}<div><div class="l">TALER</div><div class="v">${fmt(S.cash)}</div></div></div>
-    <div class="chip">${ico('kiste')}<div><div class="l">KARREN</div><div class="v">${E.cargoUnits(S)}/${S.cap}</div></div></div>`;
+  const chips = `<div class="chip cTag">${ico('zeit')}<div><div class="l">TAG</div><div class="v">${tag}</div></div></div>
+    <div class="chip cTal">${ico('taler')}<div><div class="l">TALER</div><div class="v">${fmt(S.cash)}</div></div></div>
+    <div class="chip cKar">${ico('kiste')}<div><div class="l">KARREN</div><div class="v">${E.cargoUnits(S)}/${S.cap}</div></div></div>`;
   if (title) return `<div class="top">${b}<div class="toptitle">${title}</div></div>`;
   return `<div class="top">${b}${chips}</div>`;
 }
@@ -382,16 +397,16 @@ function overlayHTML(o) {
     }
     case 'hindernis': {
       const c = E.hindernisCosts(S); title = HTITLE[inc.kind]; sub = subTrip; img = inc.kind; text = HTEXT[inc.kind];
-      btns = B('wait', 'Warten', '+1 Tag') + B('push', 'Anpacken', '50 %: keine Verzögerung · sonst +2 Tage') + B('pay', 'Bezahlen', `${c.pay} Taler, keine Verzögerung`, S.cash >= c.pay ? '' : 'dis');
+      btns = B('wait', 'Warten', '+1 Tag') + B('push', 'Anpacken', '50 %: keine Verzögerung · sonst +2 Tage') + B('pay', 'Bezahlen', `${fmt(c.pay)} Taler, keine Verzögerung`, S.cash >= c.pay ? '' : 'dis');
       if (inc.mule) {
         if (inc.kind === 'baum') btns += B('shortcut', 'Maultier: Abkürzung suchen', '60 %: keine Verzögerung · sonst +1 Tag', 'gold');
-        if (inc.kind === 'matsch' || inc.kind === 'schafherde') btns += B('drive', 'Maultier: Antreiben', `${c.push} Taler, kein Zeitverlust`, 'gold');
+        if (inc.kind === 'matsch' || inc.kind === 'schafherde') btns += B('drive', 'Maultier: Antreiben', `${fmt(c.push)} Taler, kein Zeitverlust`, 'gold');
         if (inc.kind === 'faehrmann') btns += B('ford', 'Maultier: Furt suchen', '50 %: trocken · sonst −5 % Ladung nass', 'gold');
       } else if (S.mule) foot = 'Das Maultier ist noch erschöpft.';
       break;
     }
     case 'schatz': title = inc.flavor === 'begegnung' ? 'Eine Begegnung' : inc.flavor === 'markt' ? 'Markttag am Wegrand' : 'Schatztruhe am Wegrand!'; sub = subTrip; img = inc.flavor === 'markt' ? 'markt' : inc.flavor ? 'geschenk' : 'schatz';
-      text = inc.flavor ? `Ein freundlicher Reisender steckt dir ${inc.gold} Taler zu.` : `Halb im Gebüsch versteckt: eine Truhe mit ${inc.gold} Taler!`; btns = next; break;
+      text = inc.flavor ? `Ein freundlicher Reisender steckt dir ${fmt(inc.gold)} Taler zu.` : `Halb im Gebüsch versteckt: eine Truhe mit ${fmt(inc.gold)} Taler!`; btns = next; break;
     case 'rueckenwind': title = 'Rückenwind!'; sub = subTrip; img = 'rueckenwind'; text = 'Der Wind steht günstig und der Wagen rollt wie von selbst. Ein Tag wird gutgeschrieben.'; btns = next; break;
     case 'geschenk': title = 'Eine Begegnung'; sub = subTrip; img = 'geschenk'; text = `Ein Händler am Wegrand schenkt dir ${inc.n}× ${WAREN[inc.k].n}: „Hab zu viel davon, nimm ruhig!“`; btns = next; break;
     case 'kunde': title = 'Ein treuer Kunde'; sub = subTrip; img = 'kunde'; text = `Ein Stammkunde erkennt dich und will bis zu ${inc.n}× ${WAREN[inc.k].n} kaufen, zu 120 % des Grundpreises.`; foot = `Angebot: ${fmt(Math.round(inc.n * WAREN[inc.k].b * 1.2))} Taler`; btns = B('yes', 'Verkaufen', '', 'gold') + B('no', 'Ablehnen'); break;

@@ -23,7 +23,7 @@ VIEWS.post = v => {
   const S = UI.S, o = S.loc, fee = E.postFee(S, o), rng = o === 'F' ? '15–25' : '9–15';
   const list = ORTE.filter(x => x !== o).map(x => {
     const d = E.dist(o, x);
-    return `<div class="flex" style="align-items:center;gap:10px;background:var(--paper2);border:2px solid #b59660;border-radius:10px;padding:5px 8px;margin-bottom:6px"><img src="bilder/symbole/sym_ort_${ORTSYM[x]}.png" style="height:38px;width:46px;object-fit:contain"><div class="g1"><div class="serif" style="font-size:16px">${ONAME[x]}</div><div class="sub">Auskunft von vor ${dayLabel(d)}</div></div><button class="sm ${S.cash >= fee ? '' : 'dis'}" data-a="postbuy" data-o="${x}">${fee} Taler</button></div>`;
+    return `<div class="flex" style="align-items:center;gap:10px;background:var(--paper2);border:2px solid #b59660;border-radius:10px;padding:5px 8px;margin-bottom:6px"><img src="bilder/symbole/sym_ort_${ORTSYM[x]}.png" style="height:38px;width:46px;object-fit:contain"><div class="g1"><div class="serif" style="font-size:16px">${ONAME[x]}</div><div class="sub">Auskunft von vor ${dayLabel(d)}</div></div><button class="sm ${S.cash >= fee ? '' : 'dis'}" data-a="postbuy" data-o="${x}">${fmt(fee)} Taler</button></div>`;
   }).join('');
   const all = E.postPriceAll(S);
   let res = '';
@@ -34,9 +34,9 @@ VIEWS.post = v => {
       ${i.note ? `<div class="note" style="color:var(--dark);font-size:12px">Meldung: ${noteText(i.note).a}</div>` : '<div class="note">Keine Meldungen.</div>'}</div>`;
     }
   }
-  return `${top({ to: 'ort', t: 'Ort' })}<div class="main"><div class="panel" style="display:flex;gap:10px;align-items:center;background:var(--dark);border-color:var(--gold);color:var(--cream)"><img src="bilder/symbole/sym_posthorn.png" style="height:64px"><div><div class="serif" style="font-size:19px;color:var(--gold)">Postamt ${ONAME[o]}</div><div style="font-size:12px">Preise und Meldungen aus der Ferne</div><div style="font-size:11px;color:#d2b478">Alter der Auskunft = Reisetage</div><div style="font-size:11.5px;margin-top:2px">Gebühr heute: ${fee} Taler pro Ort (${rng})</div></div></div>
+  return `${top({ to: 'ort', t: 'Ort' })}<div class="main"><div class="panel" style="display:flex;gap:10px;align-items:center;background:var(--dark);border-color:var(--gold);color:var(--cream)"><img src="bilder/symbole/sym_posthorn.png" style="height:64px"><div><div class="serif" style="font-size:19px;color:var(--gold)">Postamt ${ONAME[o]}</div><div style="font-size:12px">Preise und Meldungen aus der Ferne</div><div style="font-size:11px;color:#d2b478">Alter der Auskunft = Reisetage</div><div style="font-size:11.5px;margin-top:2px">Gebühr heute: ${fmt(fee)} Taler pro Ort (${rng})</div></div></div>
   <div class="panel paper"><div class="flex" style="justify-content:space-between;align-items:baseline"><h2>Preisauskunft</h2><span class="sub">Preise + Meldungen</span></div>${list}
-  <button class="btn gold ${S.cash >= all ? '' : 'dis'}" data-a="postall">Alle Orte auf einmal: ${all} Taler</button></div>${res}</div>
+  <button class="btn gold ${S.cash >= all ? '' : 'dis'}" data-a="postall">Alle Orte auf einmal: ${fmt(all)} Taler</button></div>${res}</div>
   <div class="foot"><button class="btn gold g1" style="margin:0" data-a="back" data-to="ort">Zurück</button></div>`;
 };
 UI.AFTER.post = () => {};
@@ -86,7 +86,7 @@ ACT.round = d => { const r = E.buyRound(UI.S, d.b === '1'); if (r.ok) { UI.save(
 ACT.tip = () => { const r = E.buyTip(UI.S); if (!r.ok) return toast('Heute gibt es keinen Tipp mehr.'); UI.save(); UI.tipRes = r; go('tipp'); };
 VIEWS.tipp = () => {
   const r = UI.tipRes;
-  return `${top({ to: 'kneipe', t: 'Kneipe' })}<div class="main"><div class="panel"><h2>Sicherer Tipp</h2><div class="sub">Bezahlt: ${r.price} Taler · Genauigkeit ${UI.humpen(3)}</div></div>
+  return `${top({ to: 'kneipe', t: 'Kneipe' })}<div class="main"><div class="panel"><h2>Sicherer Tipp</h2><div class="sub">Bezahlt: ${fmt(r.price)} Taler · Genauigkeit ${UI.humpen(3)}</div></div>
   ${r.rumors.length ? r.rumors.map(x => `<div class="mld">${wimg(x.k)}<div><div class="a">${UI.rumorText(x)}</div></div></div>`).join('') : '<div class="panel">Der Informant zuckt mit den Schultern. Im Moment ist nichts in Sicht.</div>'}
   <div class="note">Die Tipps stehen auch im Notizbuch.</div></div><div class="foot"><button class="btn gold g1" style="margin:0" data-a="back" data-to="kneipe">Zurück</button></div>`;
 };
@@ -136,10 +136,10 @@ VIEWS.geld = () => {
   const lim = E.creditLimit(S), free = E.creditFree(S), debt = Math.ceil(S.debt);
   const fig = bank ? 'fig_schattenbankier' : 'fig_geldverleiher';
   const q = bank ? '„Kein Wort zum Zoll, und die Zinsen bleiben unter uns. Zwei vom Hundert am Tag, wie überall.“' : '„Geld? Habe ich. Zinsen? Habe ich auch. Zurückzahlen darfst du jederzeit, aber nur hier.“';
-  const lb = [100, 250].filter(x => x < free).map(x => `<button class="sm" data-a="borrow" data-n="${x}">${x} Taler</button>`).join(' ') + (free > 0 ? `<button class="sm gold" data-a="borrow" data-n="${free}">${free} Maximum</button>` : '<span class="sub">Kein Kredit mehr möglich.</span>');
-  const rb = [100, 250].filter(x => x < debt).map(x => `<button class="sm ${S.cash >= x ? '' : 'dis'}" data-a="repay" data-n="${x}">${x} Taler</button>`).join(' ') + (debt > 0 ? `<button class="sm gold ${S.cash >= 1 ? '' : 'dis'}" data-a="repay" data-n="${debt}">${debt} alles</button>` : '<span class="sub">Keine Schulden.</span>');
+  const lb = [100, 250].filter(x => x < free).map(x => `<button class="sm" data-a="borrow" data-n="${x}">${fmt(x)} Taler</button>`).join(' ') + (free > 0 ? `<button class="sm gold" data-a="borrow" data-n="${free}">${free} Maximum</button>` : '<span class="sub">Kein Kredit mehr möglich.</span>');
+  const rb = [100, 250].filter(x => x < debt).map(x => `<button class="sm ${S.cash >= x ? '' : 'dis'}" data-a="repay" data-n="${x}">${fmt(x)} Taler</button>`).join(' ') + (debt > 0 ? `<button class="sm gold ${S.cash >= 1 ? '' : 'dis'}" data-a="repay" data-n="${debt}">${fmt(debt)} alles</button>` : '<span class="sub">Keine Schulden.</span>');
   return `${top({ to: 'ort', t: 'Ort' })}<div class="main"><div class="panel paper"><div class="hdr"><img class="fig" src="bilder/figuren/${fig}.png" alt=""><div style="flex:1"><div class="serif" style="font-size:16px;margin-bottom:6px">${bank ? 'Schattenbankier' : 'Geldverleiher'} ${ONAME[o]}</div><div class="bubble">${q}</div></div></div></div>
-  <div class="panel paper"><h2>Dein Konto</h2><table class="tbl"><tr><td>Vermögen</td><td>${fmt(E.wealth(S))} T.</td></tr><tr><td>Schulden</td><td class="neg">${fmt(debt)} T.</td></tr><tr><td>Zinsen</td><td>2 % pro Tag${debt ? ` (heute ${fmt(Math.ceil(S.debt * .02))} T.)` : ''}</td></tr><tr><td>Kreditrahmen</td><td>bis 50 % des Vermögens: ${fmt(lim)} T.</td></tr><tr><td>Noch frei</td><td class="pos">${fmt(free)} T.</td></tr></table></div>
+  <div class="panel paper"><h2>Dein Konto</h2><table class="tbl"><tr><td>Vermögen</td><td>${fmt(E.wealth(S))} T.</td></tr><tr><td>Schulden</td><td class="neg">${fmt(debt)} T.</td></tr><tr><td>Zinsen</td><td>2 % pro Tag${debt ? ` (heute ${fmt(Math.ceil(S.debt * .02))} T.)` : ''}</td></tr><tr><td>Kreditrahmen (50 %)</td><td>${fmt(lim)} T.</td></tr><tr><td>Noch frei</td><td class="pos">${fmt(free)} T.</td></tr></table></div>
   <div class="panel paper"><h2>Geld leihen</h2><div class="flex gap" style="flex-wrap:wrap">${lb}</div><h2 style="margin-top:10px">Zurückzahlen</h2><div class="flex gap" style="flex-wrap:wrap">${rb}</div>
   <div class="notice" style="margin-top:10px">Übersteigen deine Schulden das Vermögen, klopft der Geldverleiher an: Spiel verloren.</div></div></div>
   <div class="foot"><button class="btn gold g1" style="margin:0" data-a="back" data-to="ort">Zurück</button></div>`;
@@ -185,7 +185,7 @@ VIEWS.begleiter = () => {
   ${S.wageDue ? `<div class="note">Löhne bei Aufbruch fällig: ${fmt(S.wageDue)} Taler</div>` : ''}</div></div><div class="foot"><button class="btn gold g1" style="margin:0" data-a="back" data-to="ort">Zurück</button></div>`;
 };
 ACT.fire = () => { if (confirm('Leibwächter entlassen?')) { E.dismiss(UI.S); UI.save(); render(); } };
-ACT.givemule = () => { if (!confirm('Maultier wirklich abgeben?')) return; const r = E.giveMule(UI.S); UI.save(); toast(r > 0 ? `Maultier verkauft: +${r} Taler.` : 'Das Maultier ist weg. Geld gibt es nur im Kloster Sankt Humpen.'); render(); };
+ACT.givemule = () => { if (!confirm('Maultier wirklich abgeben?')) return; const r = E.giveMule(UI.S); UI.save(); toast(r > 0 ? `Maultier verkauft: +${fmt(r)} Taler.` : 'Das Maultier ist weg. Geld gibt es nur im Kloster Sankt Humpen.'); render(); };
 
 // ---------- Ende
 const RIMG = ['lehrling', 'haendler', 'kaufmann', 'handelsfuerst'];
