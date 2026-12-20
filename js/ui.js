@@ -68,18 +68,18 @@ ACT.back = d => { go(d.to); };
 // ---------- Banner mit Text auf dem Tuch
 function bannerSVG(text, size) {
   return `<div class="bannerwrap"><svg viewBox="0 0 1516 436" xmlns="http://www.w3.org/2000/svg"><image href="bilder/ui_banner.png" width="1516" height="436"/>
-  <path id="bp" d="M 250 150 Q 758 214 1266 150" fill="none"/>
-  <text font-family="Crimson,Georgia,serif" font-weight="600" font-size="${size || 118}" fill="#6e2416" text-anchor="middle" dominant-baseline="middle"><textPath href="#bp" startOffset="50%">${text}</textPath></text></svg></div>`;
+  <path id="bp" d="M 230 183 Q 758 262 1286 183" fill="none"/>
+  <text font-family="Crimson,Georgia,serif" font-weight="600" font-size="${size || 128}" fill="#6e2416" text-anchor="middle"><textPath href="#bp" startOffset="50%">${text}</textPath></text></svg></div>`;
 }
 UI.bannerSVG = bannerSVG;
 
 // ---------- Splash und Menü
-VIEWS.splash = () => `<div class="splash" data-a="splashgo"><img class="bg" src="bilder/titelbild.png" alt="">${bannerSVG('Alles auf eine Karre', 100)}<div class="tap">Tippen zum Starten</div></div>`;
+VIEWS.splash = () => `<div class="splash" data-a="splashgo"><img class="bg" src="bilder/titelbild.png" alt="">${bannerSVG('Alles auf eine Karre', 108)}<div class="tap">Tippen zum Starten</div></div>`;
 ACT.splashgo = () => go('menu');
 VIEWS.menu = v => {
   const S = UI.S0, sv = UI.save0; const mode = UI.modeSel || 'limit';
   const cont = sv ? `<button class="btn" data-a="cont">Weiterspielen<small>${sv.mode === 'ziel' ? 'Vermögensziel' : 'Tageslimit'} · Tag ${sv.ext ? sv.day : Math.min(sv.day, sv.limit) + ' von ' + sv.limit} · ${fmt(E.wealth(sv))} Taler</small></button>` : '';
-  return `<div class="main" style="padding-top:2px">${bannerSVG('Neues Spiel', 128)}
+  return `<div class="main" style="padding-top:2px">${bannerSVG('Neues Spiel', 140)}
   <div class="c" style="color:var(--cream);font-size:13px;margin-bottom:8px">Wähle deinen Spielmodus</div>
   <div class="mode ${mode === 'limit' ? 'on' : ''}" data-a="mode" data-m="limit">${ico('zeit')}<div><div class="t">Tageslimit</div><div class="s">45 Tage Zeit</div><div class="d">Wer am Ende das meiste Vermögen hat, gewinnt.</div></div></div>
   <div class="mode ${mode === 'ziel' ? 'on' : ''}" data-a="mode" data-m="ziel">${ico('taler')}<div><div class="t">Vermögensziel</div><div class="s">10 000 Taler erreichen</div><div class="d">Zeitlimit 100 Tage. Je schneller, desto besser der Rang.</div></div></div>
