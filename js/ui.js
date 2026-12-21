@@ -299,17 +299,19 @@ function routeInfo(S, M) {
   const rs = E.routes(S, S.loc, M.sel), r = rs[M.ri];
   const via = r.nodes.slice(1, -1).map(n => KNAME[n]);
   let warn = '';
-  for (const n of S.notes) if (n.t === 'post' && n.e && r.edges.some(e => e.id === n.e)) {
-    if (n.kind === 'bau' && n.to >= S.day) warn += `<div class="note">${ico('wegschild', 16)} Baustelle auf ${KNAME[n.e[0]]}–${KNAME[n.e[1]]}: +1 Tag (gemeldet)</div>`;
-    if (n.kind === 'rob') { const rem = n.rem - n.age - (S.day - n.got); warn += `<div class="note">${ico('raeuber', 16)} Räuber gesichtet auf ${KNAME[n.e[0]]}–${KNAME[n.e[1]]}: ${rem > 0 ? 'noch ca. ' + dayLabel(rem) : 'vermutlich vorbei'}</div>`; }
+  const seen = new Set();
+  for (const n of S.notes.slice().reverse()) if (n.t === 'post' && n.e && r.edges.some(e => e.id === n.e)) {
+    const key = n.e + n.kind; if (seen.has(key)) continue; seen.add(key);
+    if (n.kind === 'bau' && n.to >= S.day) warn += `<div class="note">${ico('wegschild', 16)} <span>Baustelle auf ${KNAME[n.e[0]]}–${KNAME[n.e[1]]}: +1 Tag (gemeldet)</span></div>`;
+    if (n.kind === 'rob') { const rem = n.rem - n.age - (S.day - n.got); warn += `<div class="note">${ico('raeuber', 16)} <span>Räuber gesichtet auf ${KNAME[n.e[0]]}–${KNAME[n.e[1]]}: ${rem > 0 ? 'noch ca. ' + dayLabel(rem) : 'vermutlich vorbei'}</span></div>`; }
   }
   const need = E.wageNeed(S, r.days), short = (S.guard || S.mule) && S.cash < need;
-  if (short) warn += `<div class="note" style="background:#f3c9c0;border-color:#b5382a">${ico('taler', 16)} <b>Lohn nicht gedeckt:</b> Für diese Reise brauchst du ${fmt(need)} Taler für die Löhne, du hast ${fmt(S.cash)}. ${[S.guard ? (S.guard === 2 ? 'Der Söldner' : 'Der Raufbold') : '', S.mule ? 'das Maultier' : ''].filter(Boolean).join(' und ')} ${S.guard && S.mule ? 'gehen' : 'geht'} dann verloren. Verkaufe vorher Ware oder fahre später.</div>`;
+  if (short) warn += `<div class="note" style="background:#f3c9c0;border-color:#b5382a">${ico('taler', 16)} <span><b>Lohn nicht gedeckt:</b> Für diese Reise brauchst du ${fmt(need)} Taler für die Löhne, du hast ${fmt(S.cash)}. ${[S.guard ? (S.guard === 2 ? 'Der Söldner' : 'Der Raufbold') : '', S.mule ? 'das Maultier' : ''].filter(Boolean).join(' und ')} ${S.guard && S.mule ? 'gehen' : 'geht'} dann verloren. Verkaufe vorher Ware oder fahre später.</span></div>`;
   const arrDay = S.day + r.days, late = !S.ext && arrDay > S.limit;
   const chips = rs.length > 1 ? `<div class="seg" style="margin:4px 0">${rs.map((x, i) => `<button class="${i === M.ri ? 'on' : ''}" data-a="route" data-i="${i}">über ${KNAME[x.nodes[1]]}</button>`).join('')}</div>` : '';
-  return `<div class="panel" style="margin:0"><h2 style="font-size:17px">Nach ${M.sel === 'B' ? 'Burg Schnöselstein' : KNAME[M.sel]}</h2>
-  <div class="sub">${dayLabel(r.days)}${via.length ? ' · über ' + via.join(', ') : ''}${S.mule && r.base >= 2 ? ' · Maultier spart 1 Tag' : ''} · Ankunft Tag ${arrDay}</div>${chips}${warn}
-  <button class="btn gold ${late ? 'dis' : ''}" style="margin:8px 0 0" data-a="go_trip">${late ? 'Zu spät: das Spiel endet vorher' : (short && !M.warned ? 'Trotzdem aufbrechen' : 'Aufbrechen')}</button></div>`;
+  return `<div class="panel pcol"><h2 style="font-size:17px">Nach ${M.sel === 'B' ? 'Burg Schnöselstein' : KNAME[M.sel]}</h2>
+  <div class="sub">${dayLabel(r.days)}${via.length ? ' · über ' + via.join(', ') : ''}${S.mule && r.base >= 2 ? ' · Maultier spart 1 Tag' : ''} · Ankunft Tag ${arrDay}</div><div class="pscroll">${chips}${warn}</div>
+  <button class="btn gold ${late ? 'dis' : ''}" style="margin:8px 0 0;flex:none" data-a="go_trip">${late ? 'Zu spät: das Spiel endet vorher' : (short && !M.warned ? 'Trotzdem aufbrechen' : 'Aufbrechen')}</button></div>`;
 }
 VIEWS.karte = v => {
   const S = UI.S, M = UI.map;
@@ -317,17 +319,20 @@ VIEWS.karte = v => {
   if (M.trav) {
     const T = S.travel; const tot = T.days + T.extra;
     const segs = Array.from({ length: Math.max(tot, 1) }, (_, i) => `<div class="${i < T.i ? 'on' : ''}">Tag ${i + 1}</div>`).join('');
-    dock = `<div class="panel" style="margin:0"><h2 style="font-size:17px">Unterwegs nach ${T.to === 'B' ? 'Burg Schnöselstein' : KNAME[T.to]}</h2>
+    dock = `<div class="panel pcol"><h2 style="font-size:17px">Unterwegs nach ${T.to === 'B' ? 'Burg Schnöselstein' : KNAME[T.to]}</h2>
     <div class="sub">${T.nodes.length > 2 ? 'über ' + T.nodes.slice(1, -1).map(n => KNAME[n]).join(', ') + ' · ' : ''}${S.mule && T.base >= 2 ? 'Maultier spart 1 Tag' : ''}</div>
-    <div class="prog">${segs}</div><div class="sub">Reisetagebuch</div><div class="log" id="tlog">${M.log.map(l => `<div>${ico(l[0], 20)}<span>${l[1]}</span></div>`).join('')}</div>
-    <div class="flex gap mt"><button class="btn g1 dis" style="margin:0">Reise läuft …</button><button class="btn gold" style="margin:0;width:110px" data-a="tempo">Tempo<small>${UI.cfg.speed}</small></button></div></div>`;
+    <div class="prog">${segs}</div><div class="sub">Reisetagebuch</div><div class="pscroll log" id="tlog">${M.log.map(l => `<div>${ico(l[0], 20)}<span>${l[1]}</span></div>`).join('')}</div>
+    <div class="flex gap mt" style="flex:none"><button class="btn g1 dis" style="margin:0">Reise läuft …</button><button class="btn gold" style="margin:0;width:110px" data-a="tempo">Tempo<small>${UI.cfg.speed}</small></button></div></div>`;
   } else dock = routeInfo(S, M);
   return `${top(M.trav ? null : { to: 'ort', t: 'Ort' })}<div class="mapbox">${mapSVG(S, M)}</div><div class="dock" id="dock" style="${UI.dockH != null ? 'height:' + UI.dockH + 'px' : ''}"><div class="dockin">${dock}</div></div>`;
 };
 function sizeDock() {
-  const d = document.getElementById('dock'); if (!d) return; const inner = d.firstElementChild;
-  const cs = getComputedStyle(d), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-  const cap = Math.round($app.clientHeight * 0.36), target = Math.min(Math.ceil(inner.offsetHeight + pad), cap);
+  const d = document.getElementById('dock'); if (!d) return; const pn = d.querySelector('.pcol'); if (!pn) return;
+  const cs = getComputedStyle(d), pcs = getComputedStyle(pn);
+  let h = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + parseFloat(pcs.paddingTop) + parseFloat(pcs.paddingBottom) + parseFloat(pcs.borderTopWidth) + parseFloat(pcs.borderBottomWidth);
+  for (const c of pn.children) { const m = getComputedStyle(c); h += (c.classList.contains('pscroll') ? c.scrollHeight : c.offsetHeight) + parseFloat(m.marginTop) + parseFloat(m.marginBottom); }
+  const cap = Math.round($app.clientHeight * 0.4), target = Math.min(Math.ceil(h), cap);
+  const sc = pn.querySelector('.pscroll'); if (sc && UI.map.trav) sc.scrollTop = sc.scrollHeight;
   if (UI.dockH == null) { d.style.transition = 'none'; d.style.height = target + 'px'; UI.dockH = target; void d.offsetHeight; d.style.transition = ''; return; }
   setTimeout(() => { d.style.height = target + 'px'; UI.dockH = target; }, 30);
 }

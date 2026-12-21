@@ -14,7 +14,7 @@ UI.rumorText = r => {
   if (r.level === 2) return `„Bei ${w} in ${o} soll sich bald etwas tun. Ob rauf oder runter, weiß keiner so genau.“`;
   return `„In ${o} wird ${w} bald ${r.dir > 0 ? 'knapp und teuer' : 'billig'}. Ab etwa Tag ${r.start}.“`;
 };
-const ACCTXT = ['', 'vage: stimmt etwa jedes zweite Mal', 'mittel: Ware und Ort bekannt, Richtung offen', 'konkret: stimmt fast immer'];
+const ACCTXT = ['', 'grob: nur die Gegend', 'mittel: Ort und Ware, Richtung offen', 'genau: Ort, Ware, Richtung und Tag'];
 const HEAD_CHEAP = ['Fisch-Schwemme', 'Käse im Überfluss', 'Honigernte übertrifft alle Erwartungen', 'Bierfässer überall', 'Bergwerk meldet Rekordfunde', 'Gewürze im Überfluss', 'Gartenzwerg-Flut', 'Rum-Lieferung eingetroffen', 'Edelstein-Fund gemeldet'];
 const HEAD_DEAR = ['Fisch bleibt aus', 'Käse wird knapp', 'Honig rar', 'Durst im Land: Bier knapp', 'Erz stark gefragt', 'Gewürze rar: Händler zahlen mehr', 'Gartenzwerge reißend gefragt', 'Rum ausverkauft', 'Edelsteine begehrt'];
 
@@ -71,14 +71,14 @@ const KN = {
 VIEWS.kneipe = () => {
   const S = UI.S, o = S.loc, k = KN[o], g = S.daily.gossip[o], rd = S.daily.round[o];
   const hasBeer = S.cargo[3] > 0;
-  let tr = g ? `<div class="panel" style="background:#fbf1d6"><div class="flex" style="align-items:center;gap:8px">${ico('geruecht', 28)}<div><div class="serif" style="font-size:16px">Heutiger Tratsch</div><div class="sub" style="color:var(--green)">${rd ? 'nach einer Runde: genauer als vorher' : ''}</div></div></div>
+  let tr = g ? `<div class="panel" style="background:#fbf1d6"><div class="flex" style="align-items:center;gap:8px">${ico('geruecht', 28)}<div><div class="serif" style="font-size:16px">Heutiger Tratsch</div><div class="sub" style="color:var(--green)">${g.level > 1 ? 'nach einer Runde genauer' : ''}</div></div></div>
     <div class="tx serif" style="font-size:14.5px;margin:8px 2px;line-height:1.4">${UI.rumorText(g.note)}</div><hr style="border:0;border-top:1px solid #c5ab7a"><div class="flex" style="align-items:center;gap:8px;margin-top:6px"><span style="font-size:12px">Genauigkeit</span>${UI.humpen(g.level)}</div><div class="note">${ACCTXT[g.level]}</div></div>` : '';
-  const tip = o === 'N' ? `<button class="btn ${S.daily.tip || S.cash < E.tipPrice(S) ? 'dis' : ''}" data-a="tip">Sicherer Tipp<small>3 konkrete Ereignisse (ca. 90 %) · ${E.tipPrice(S)} Taler${S.daily.tip ? ' · heute schon gekauft' : ''}</small></button>` : '';
+  const tip = o === 'N' ? `<button class="btn ${S.daily.tip || S.cash < E.tipPrice(S) ? 'dis' : ''}" data-a="tip">Sicherer Tipp<small>3 genaue Ereignisse (ca. 95 %) · ${E.tipPrice(S)} Taler${S.daily.tip ? ' · heute schon gekauft' : ''}</small></button>` : '';
   return `${top({ to: 'ort', t: 'Ort' })}<div class="main"><div class="ortimg" style="height:auto;aspect-ratio:3/2"><img src="bilder/szenen/${k.scene}.png" style="object-position:50% 50%" alt=""><div class="shade"></div><div class="nm" style="font-size:26px">${k.name}</div></div>
   <div class="hdr" style="margin:-48px 4px 8px 8px;position:relative"><img class="fig" src="bilder/figuren/${k.fig}.png" alt="" style="height:118px"><div class="bubble" style="margin-top:56px">${k.hi}</div></div>
   <button class="btn ${g ? 'dis' : ''}" data-a="hear">Tratsch hören<small>kostenlos, einmal pro Tag${g ? ' · heute schon gehört' : ''}</small></button>
-  <div class="flex gap"><button class="btn g1 ${!g || rd || g.level >= 3 || S.cash < 15 ? 'dis' : ''}" data-a="round" data-b="0">Runde ausgeben<small>${rd ? 'heute bezahlt' : '15 Taler'}</small></button>
-  ${hasBeer ? `<button class="btn g1 ${!g || rd || g.level >= 3 ? 'dis' : ''}" data-a="round" data-b="1">Runde ausgeben<small>${rd ? 'heute bezahlt' : '1 Bier aus dem Karren'}</small></button>` : ''}</div>
+  <div class="flex gap"><button class="btn g1 ${!g || g.level >= 3 || S.cash < 15 ? 'dis' : ''}" data-a="round" data-b="0">Runde ausgeben<small>${g && g.level >= 3 ? 'schon genau' : '15 Taler · Tipp wird genauer'}</small></button>
+  ${hasBeer ? `<button class="btn g1 ${!g || g.level >= 3 ? 'dis' : ''}" data-a="round" data-b="1">Runde ausgeben<small>${g && g.level >= 3 ? 'schon genau' : '1 Bier aus dem Karren'}</small></button>` : ''}</div>
   ${tip}${tr}</div><div class="foot"><button class="btn gold g1" style="margin:0" data-a="back" data-to="ort">Weiter</button></div>`;
 };
 ACT.hear = () => { const r = E.hearGossip(UI.S); if (r.ok) { UI.save(); render(); } };
@@ -243,7 +243,7 @@ VIEWS.hilfe = v => {
   const H = [['ware_fisch', 'Kaufen und verkaufen', 'Kaufe dort, wo eine Ware günstig ist, und verkaufe dort, wo sie teuer ist. Handeln kostet keine Zeit. Jede Einheit, die du kaufst oder verkaufst, schiebt den Preis um etwa 1 %.'],
     ['sym:kompass', 'Reisen', 'Jede Reise kostet Tage, unterwegs kann etwas passieren. Der Wagen auf der Karte zeigt, wo du bist. Warten kostet ebenfalls einen Tag.'],
     ['sym:zeitung', 'Preise lesen', 'Pfeile zeigen die Änderung zum Vortag. Gold: teuer, blau: günstig im Vergleich zum Grundpreis. Die Zeitung nennt laufende Preisereignisse, das Notizbuch merkt sich alle Preise.'],
-    ['sym:geruecht', 'Gerüchte und Post', 'Gerüchte aus der Kneipe sind unsicher (Humpen zeigen, wie sehr). Das Postamt liefert verlässliche Preise und Meldungen, auch über Wege: Baustellen und Räuber-Sichtungen.'],
+    ['sym:geruecht', 'Gerüchte und Post', 'Gerüchte aus der Kneipe stimmen meist, sind aber oft ungenau (Humpen zeigen, wie genau). Eine Runde macht denselben Tipp genauer. Das Postamt liefert verlässliche Preise und Meldungen, auch über Wege: Baustellen und Räuber-Sichtungen.'],
     ['sym:geldverleiher', 'Geld leihen', 'Kredit gibt es bis zu 50 % deines Vermögens, mit 2 % Zinsen pro Tag. Zurückzahlen geht jederzeit beim Geldverleiher.'],
     ['sym:leibwaechter', 'Verbesserungen', 'Größerer Karren, Maultier und Leibwächter machen dich schneller, sicherer und reicher. Sie kosten Lohn pro Tag.'],
     ['sym:taler', 'Wertung', 'Vermögen = Bargeld + Ware zum Grundpreis − Schulden. Tageslimit: Vermögen nach Tag 45. Vermögensziel: 10 000 Taler in höchstens 100 Tagen, je schneller desto besser.']];

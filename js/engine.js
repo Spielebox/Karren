@@ -27,7 +27,7 @@ const CAPS = [20, 40, 60];
 const CARTS = ['Handkarren', 'Händlerwagen', 'Zwergenkarren'];
 const P = { resetP: 0, deferred: 1, spread: 0, slip: 0.020, recov: 0.85, sig: 0.05, pEv: 0.05, evLo: 0.6, evHi: 1.6, interest: 0.02, pTrav: 0.22,
   shRob: 0.35, shObs: 0.35, shLuck: 0.20, rob: 0.10, robVar: 0.20, loan: 0.5, startCash: 500,
-  wage: { 1: 8, 2: 25, mule: 6 }, price: { cart1: 150, cart2: 700, mule: 700, g1: 100, g2: 400 },
+  wage: { 1: 8, 2: 25, mule: 6 }, wageW: { 1: 0.0012, 2: 0.0030, mule: 0.0006 }, price: { cart1: 150, cart2: 700, mule: 700, g1: 100, g2: 400 },
   protect: { 1: 0.75, 2: 0.95 } };
 const FEST_WAREN = [3, 7, 2, 1]; // Bier, Rum, Honig, Käse
 const STREIK_WARE = { F: 5, A: 0, N: 7, H: 4, S: 3, B: 8 };
@@ -139,14 +139,21 @@ function worldStep(S) {
 function cargoUnits(S) { return S.cargo.reduce((a, b) => a + b, 0); }
 function cargoValue(S) { return S.cargo.reduce((s, n, k) => s + n * WAREN[k].b, 0); }
 function wealth(S) { return Math.round(S.cash - S.debt + cargoValue(S)); }
-function rankLimit(w) { return w < 6000 ? 0 : w < 10500 ? 1 : w < 16500 ? 2 : 3; }
+function rankLimit(w) { return w < 6500 ? 0 : w < 12000 ? 1 : w < 18000 ? 2 : 3; }
 function rankZiel(d) { return d <= 20 ? 3 : d <= 28 ? 2 : d <= 45 ? 1 : 0; }
 const RANGNAME = ['Lehrling', 'Händler', 'Kaufmann', 'Handelsfürst'];
 
 // ---------- Handel
 // Preiswirkung deiner Geschäfte: bei P.deferred erst beim Verlassen des Ortes
 function addImp(S, k, v) { if (P.deferred) { S.pend = S.pend || {}; (S.pend[S.loc] = S.pend[S.loc] || WAREN.map(() => 0))[k] += v; } else S.imp[S.loc][k] += v; }
-function flushImp(S) { if (!S.pend) return; for (const o in S.pend) { for (let k = 0; k < NW; k++) S.imp[o][k] += S.pend[o][k]; } S.pend = null; }
+function flushImp(S) {
+  if (!S.pend) return;
+  for (const o in S.pend) {
+    for (let k = 0; k < NW; k++) { S.imp[o][k] += S.pend[o][k]; const h = S.hist[o][k]; if (h.length) h[h.length - 1] = price(S, o, k); }
+    if (S.know[o]) S.know[o] = { day: S.day, p: prices(S, o) };
+  }
+  S.pend = null;
+}
 function buy(S, k, n) {
   if (closed(S)) return { ok: false, why: 'Markt geschlossen' };
   const free = S.cap - cargoUnits(S); const p0 = priceRaw(S, S.loc, k), slr = slipOf(S), sl = P.deferred ? 0 : slr;
@@ -175,7 +182,9 @@ function quote(S, k, n, isBuy) {
 // ---------- Löhne, Tageswechsel
 // Bargeld, das für die Löhne einer Reise von d Tagen gebraucht wird (der letzte Reisetag wird erst später fällig)
 function wageNeed(S, d) { return S.wageDue + Math.max(0, d - 1) * wagePerDay(S); }
-function wagePerDay(S) { return (S.guard ? P.wage[S.guard] : 0) + (S.mule ? P.wage.mule : 0); }
+// Löhne wachsen mit dem Vermögen (Grundlohn + Anteil), bleiben aber moderat
+function wageOf(S, key) { return Math.round(P.wage[key] + P.wageW[key] * Math.max(0, wealth(S))); }
+function wagePerDay(S) { return (S.guard ? wageOf(S, S.guard) : 0) + (S.mule ? wageOf(S, 'mule') : 0); }
 function settleWages(S) {
   if (S.wageDue <= 0) return;
   if (S.cash >= S.wageDue) { S.cash -= S.wageDue; S.today.wages += S.wageDue; }
@@ -395,10 +404,11 @@ function rumorLevel(S, o) {
   const d = { F: [0.7, 0.25], A: [0.2, 0.55], N: [0.4, 0.4], H: [0.4, 0.4], S: [0.4, 0.4], B: [0.4, 0.4] }[o]; const x = rnd(S);
   return x < d[0] ? 1 : x < d[0] + d[1] ? 2 : 3;
 }
+const RUMOR_REAL = 0.8;
 function makeRumor(S, level) {
   const up = S.events.filter(e => e.start > S.day && e.start <= S.day + 6);
   let ev, real = false;
-  if (up.length && rnd(S) < ACC[level]) { ev = pick(S, up); real = true; }
+  if (up.length && rnd(S) < RUMOR_REAL) { ev = pick(S, up); real = true; }
   else ev = { o: pick(S, ORTE), k: ri(S, NW), dir: rnd(S) < 0.5 ? -1 : 1, start: S.day + 2 + ri(S, 4) };
   return { t: 'geruecht', o: ev.o, k: ev.k, dir: ev.dir, start: ev.start, real, level, got: S.day, src: S.loc };
 }
@@ -413,13 +423,15 @@ function hearGossip(S) {
   const r = makeRumor(S, rumorLevel(S, o)); S.daily.gossip[o] = { level: r.level, note: r }; S.notes.push(r); return { ok: true, rumor: r };
 }
 function buyRound(S, withBeer) {
-  const g = S.daily.gossip[S.loc]; if (!g || S.daily.round[S.loc]) return { ok: false };
+  const g = S.daily.gossip[S.loc]; if (!g || g.level >= 3) return { ok: false };
   if (withBeer) { if (S.cargo[3] < 1) return { ok: false }; S.cargo[3]--; } else { if (S.cash < 15) return { ok: false }; S.cash -= 15; }
-  S.daily.round[S.loc] = true;
-  const lvl = Math.min(3, g.level + 1); S.notes = S.notes.filter(n => n !== g.note);
-  const r = makeRumor(S, lvl); S.notes.push(r); S.daily.gossip[S.loc] = { level: lvl, note: r }; return { ok: true, rumor: r };
+  // Derselbe Tipp wird genauer (nicht ein neuer)
+  const lvl = g.level + 1, a = g.note;
+  const n = S.notes.find(x => x.t === 'geruecht' && x.got === a.got && x.src === a.src && x.o === a.o && x.k === a.k && x.start === a.start);
+  if (n) n.level = lvl; a.level = lvl; g.level = lvl;
+  return { ok: true, rumor: a };
 }
-function tipPrice(S) { return Math.max(60, Math.round(wealth(S) * 0.10)); }
+function tipPrice(S) { return Math.max(40, Math.round(wealth(S) * 0.025)); }
 function buyTip(S) {
   const p = tipPrice(S); if (S.daily.tip || S.cash < p) return { ok: false };
   S.cash -= p; S.daily.tip = true; const out = [];
@@ -428,7 +440,7 @@ function buyTip(S) {
   for (let i = 0; i < 3; i++) {
     const pool = up.filter(e => !used.has(e));
     if (!pool.length) break;
-    const real = rnd(S) < 0.9; let r;
+    const real = rnd(S) < 0.95; let r;
     if (real) { const e = pick(S, pool); used.add(e); r = { t: 'geruecht', o: e.o, k: e.k, dir: e.dir, start: e.start, real: true, level: 3, got: S.day, src: 'N' }; }
     else { r = { t: 'geruecht', o: pick(S, ORTE), k: ri(S, NW), dir: rnd(S) < 0.5 ? -1 : 1, start: S.day + 2 + ri(S, 4), real: false, level: 3, got: S.day, src: 'N' }; }
     out.push(r); S.notes.push(r);
@@ -504,6 +516,6 @@ root.Engine = { ORTE, ONAME, WAREN, NW, OF, GRUND, EDGES, CAPS, CARTS, P, RANGNA
   newGame, price, prices, priceRaw, evMult, ostateAt, closed, wealth, cargoUnits, cargoValue, rankLimit, rankZiel, buy, sell, quote,
   tick, endDay, checkEnd, startExtension, newDayState, dist, routes, edgeId, startTravel, travelStep, arrived, arrive, resolve, payTax,
   muleReady, hindernisCosts, hearGossip, buyRound, buyTip, tipPrice, makeRumor, runningEvents, postFee, postPriceAll, buyPost, buyPostAll,
-  creditLimit, creditFree, borrow, repay, canBuy, upgrade, dismiss, giveMule, wagePerDay, wageNeed, settleWages, noteAlive, rnd, ri, pick };
+  creditLimit, creditFree, borrow, repay, canBuy, upgrade, dismiss, giveMule, wagePerDay, wageOf, wageNeed, settleWages, noteAlive, rnd, ri, pick };
 if (typeof module !== 'undefined') module.exports = root.Engine;
 })(typeof window !== 'undefined' ? window : globalThis);
