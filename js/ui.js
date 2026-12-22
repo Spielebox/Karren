@@ -169,7 +169,8 @@ VIEWS.ort = () => {
   const wd = E.wagePerDay(S);
   if (S.guard || S.mule) {
     const nm = [S.guard === 2 ? 'Söldner' : S.guard === 1 ? 'Raufbold' : '', S.mule ? 'Maultier' : ''].filter(Boolean).join(' und ');
-    extra += `<button class="banner" data-a="go" data-to="begleiter" style="width:100%;text-align:left;display:block">Begleiter: ${nm} · Lohn ${wd} Taler/Tag${S.wageDue ? ` · bei Aufbruch fällig: ${fmt(S.wageDue)}` : ''} ›</button>`;
+    const due = E.wageDueNow(S);
+    extra += `<button class="banner" data-a="go" data-to="begleiter" style="width:100%;text-align:left;display:block">Begleiter: ${nm} · ${wageWord(S)} ${wd} Taler/Tag${due ? ` · bei Aufbruch fällig: ${fmt(due)}` : ''} ›</button>`;
   }
   if (S.debt > 0) extra += `<div class="banner warn">Schulden: ${fmt(Math.ceil(S.debt))} Taler (2 % Zinsen pro Tag)</div>`;
   const last = !S.ext && S.day >= S.limit;
@@ -294,21 +295,36 @@ function mapSVG(S, M) {
   s += `<g id="cart" transform="translate(${M.trav ? 0 : IC.x},${M.trav ? 0 : IC.y})"><g id="cartflip"${!M.trav && IC.dir < 0 ? ' transform="scale(-1,1)"' : ''}><image href="bilder/karren/karren_${cimg}.png" x="${-cw / 2}" y="${-ch / 2}" width="${cw}" height="${ch}" filter="url(#cartf)"/></g></g></svg>`;
   return s;
 }
+// Warnungen zu einer Strecke: Post (sicher), Tratsch (unsicher), Zeitung (Sichtung)
+function routeWarns(S, r) {
+  const out = [], seen = new Set();
+  const add = (kind, e, html) => { const key = e + kind; if (seen.has(key)) return; seen.add(key); out.push({ kind, e, html }); };
+  const nm = e => `${KNAME[e[0]]}–${KNAME[e[1]]}`;
+  const ids = new Set(r.edges.map(x => x.id));
+  for (const n of S.notes.slice().reverse()) if (n.t === 'post' && n.e && ids.has(n.e)) {
+    if (n.kind === 'bau' && n.to >= S.day) add('bau', n.e, `${ico('wegschild', 16)} <span>Baustelle auf ${nm(n.e)}: +1 Tag (gemeldet)</span>`);
+    if (n.kind === 'rob') { const rem = n.rem - n.age - (S.day - n.got); add('rob', n.e, `${ico('raeuber', 16)} <span>Räuber gesichtet auf ${nm(n.e)}: ${rem > 0 ? 'noch ca. ' + dayLabel(rem) : 'vermutlich vorbei'}</span>`); }
+  }
+  for (const n of S.notes.slice().reverse()) if (n.t === 'geruecht' && n.e && ids.has(n.e) && n.to >= S.day && n.level >= 2) {
+    if (n.kind === 'bau') add('bau', n.e, `${ico('wegschild', 16)} <span>Tratsch: Baustelle auf ${nm(n.e)}${n.level >= 3 ? ' bis Tag ' + n.to : ''} (unsicher)</span>`);
+    if (n.kind === 'rob') add('rob', n.e, `${ico('raeuber', 16)} <span>Tratsch: Räuber auf ${nm(n.e)}${n.level >= 3 ? ', noch ca. ' + dayLabel(Math.max(1, n.to - S.day + 1)) : ''} (unsicher)</span>`);
+  }
+  for (const w of E.newsInfo(S).weg) if (ids.has(w.e)) {
+    if (w.kind === 'bau') add('bau', w.e, `${ico('wegschild', 16)} <span>Zeitung: Baustelle auf ${nm(w.e)}, Tag ${w.from}–${w.to}</span>`);
+    else add('rob', w.e, `${ico('raeuber', 16)} <span>Zeitung: Räuber gesichtet auf ${nm(w.e)} (${w.seen > 0 ? 'vor ' + dayLabel(w.seen) : 'heute'}, vielleicht schon weg)</span>`);
+  }
+  return out;
+}
+const wageWord = S => S.guard && S.mule ? 'Lohn und Futter' : S.mule ? 'Futter' : 'Lohn';
 function routeInfo(S, M) {
   if (!M.sel) return `<div class="c sub" style="padding:8px">Tippe auf einen Ort, um die Reise zu planen.</div>`;
   const rs = E.routes(S, S.loc, M.sel), r = rs[M.ri];
   const via = r.nodes.slice(1, -1).map(n => KNAME[n]);
-  let warn = '';
-  const seen = new Set();
-  for (const n of S.notes.slice().reverse()) if (n.t === 'post' && n.e && r.edges.some(e => e.id === n.e)) {
-    const key = n.e + n.kind; if (seen.has(key)) continue; seen.add(key);
-    if (n.kind === 'bau' && n.to >= S.day) warn += `<div class="note">${ico('wegschild', 16)} <span>Baustelle auf ${KNAME[n.e[0]]}–${KNAME[n.e[1]]}: +1 Tag (gemeldet)</span></div>`;
-    if (n.kind === 'rob') { const rem = n.rem - n.age - (S.day - n.got); warn += `<div class="note">${ico('raeuber', 16)} <span>Räuber gesichtet auf ${KNAME[n.e[0]]}–${KNAME[n.e[1]]}: ${rem > 0 ? 'noch ca. ' + dayLabel(rem) : 'vermutlich vorbei'}</span></div>`; }
-  }
-  const need = E.wageNeed(S, r.days), short = (S.guard || S.mule) && S.cash < need;
-  if (short) warn += `<div class="note" style="background:#f3c9c0;border-color:#b5382a">${ico('taler', 16)} <span><b>Lohn nicht gedeckt:</b> Für diese Reise brauchst du ${fmt(need)} Taler für die Löhne, du hast ${fmt(S.cash)}. ${[S.guard ? (S.guard === 2 ? 'Der Söldner' : 'Der Raufbold') : '', S.mule ? 'das Maultier' : ''].filter(Boolean).join(' und ')} ${S.guard && S.mule ? 'gehen' : 'geht'} dann verloren. Verkaufe vorher Ware oder fahre später.</span><button class="btn" data-a="go" data-to="begleiter" style="flex:none;padding:6px 10px;font-size:12px">Begleiter entlassen</button></div>`;
+  let warn = routeWarns(S, r).map(w => `<div class="note">${w.html}</div>`).join('');
+  const need = E.wageNeed(S, r.days, r.base), short = (S.guard || S.mule) && S.cash < need;
+  if (short) warn += `<div class="note" style="background:#f3c9c0;border-color:#b5382a">${ico('taler', 16)} <span><b>${wageWord(S)} nicht gedeckt:</b> Für diese Reise brauchst du ${fmt(need)} Taler für ${S.guard && S.mule ? 'Lohn und Futter' : S.mule ? 'das Futter' : 'den Lohn'}, du hast ${fmt(S.cash)}. ${[S.guard ? (S.guard === 2 ? 'Der Söldner' : 'Der Raufbold') : '', S.mule ? 'das Maultier' : ''].filter(Boolean).join(' und ')} ${S.guard && S.mule ? 'gehen' : 'geht'} dann verloren. Verkaufe vorher Ware oder fahre später.</span><button class="btn" data-a="go" data-to="begleiter" style="flex:none;padding:6px 10px;font-size:12px">Begleiter entlassen</button></div>`;
   const arrDay = S.day + r.days, late = !S.ext && arrDay > S.limit;
-  const chips = rs.length > 1 ? `<div class="seg" style="margin:4px 0">${rs.map((x, i) => `<button class="${i === M.ri ? 'on' : ''}" data-a="route" data-i="${i}">über ${KNAME[x.nodes[1]]}</button>`).join('')}</div>` : '';
+  const chips = rs.length > 1 ? `<div class="seg" style="margin:4px 0;flex-wrap:wrap">${rs.map((x, i) => { const mid = x.nodes.slice(1, -1).map(n => KNAME[n]).join(', '); const wn = routeWarns(S, x).length; return `<button class="${i === M.ri ? 'on' : ''}" data-a="route" data-i="${i}" style="min-width:30%">${mid ? 'über ' + mid : 'direkt'}<br><small>${dayLabel(x.days)}${wn ? ' · ⚠ ' + wn : ''}</small></button>`; }).join('')}</div>` : '';
   return `<div class="panel pcol"><h2 style="font-size:17px">Nach ${M.sel === 'B' ? 'Burg Schnöselstein' : KNAME[M.sel]}</h2>
   <div class="sub">${dayLabel(r.days)}${via.length ? ' · über ' + via.join(', ') : ''}${S.mule && r.base >= 2 ? ' · Maultier spart 1 Tag' : ''} · Ankunft Tag ${arrDay}</div><div class="pscroll">${chips}${warn}</div>
   <button class="btn gold ${late ? 'dis' : ''}" style="margin:8px 0 0;flex:none" data-a="go_trip">${late ? 'Zu spät: das Spiel endet vorher' : (short && !M.warned ? 'Trotzdem aufbrechen' : 'Aufbrechen')}</button></div>`;
@@ -345,7 +361,7 @@ ACT.tempo = () => { const o = ['langsam', 'normal', 'schnell']; UI.cfg.speed = o
 ACT.go_trip = () => {
   const S = UI.S, M = UI.map; const r = E.routes(S, S.loc, M.sel)[M.ri];
   if (!S.ext && S.day + r.days > S.limit) return;
-  if ((S.guard || S.mule) && S.cash < E.wageNeed(S, r.days) && !M.warned) { M.warned = true; render(); return; }
+  if ((S.guard || S.mule) && S.cash < E.wageNeed(S, r.days, r.base) && !M.warned) { M.warned = true; render(); return; }
   M.warned = false;
   E.startTravel(S, r); M.trav = true; M.log = [['wegschild', `Tag ${S.day}: Abreise aus ${KNAME[S.loc]}.`]]; M.route = r; M.cartPos = null; render(); runTravel();
 };

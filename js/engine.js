@@ -52,14 +52,15 @@ function routes(S, a, b) {
   const D = dist(a, b), out = [];
   (function dfs(path) {
     const x = path[path.length - 1];
-    if (path.length - 1 > D) return;
-    if (x === b) { if (path.length - 1 === D) out.push(path.slice()); return; }
+    if (path.length - 1 > D + 2) return;
+    if (x === b) { out.push(path.slice()); return; }
     for (const y of ADJ[x]) if (!path.includes(y)) { path.push(y); dfs(path); path.pop(); }
   })([a]);
-  return out.map(nodes => {
+  out.sort((p, q) => p.length - q.length);
+  return out.slice(0, 4).map(nodes => {
     const edges = []; for (let i = 0; i < nodes.length - 1; i++) edges.push({ id: edgeId(nodes[i], nodes[i + 1]), from: nodes[i], to: nodes[i + 1] });
-    const days = (S && S.mule && D >= 2) ? D - 1 : D;
-    return { nodes, edges, base: D, days };
+    const L = nodes.length - 1, days = (S && S.mule && L >= 2) ? L - 1 : L;
+    return { nodes, edges, base: L, days, longer: L - D };
   });
 }
 
@@ -91,7 +92,7 @@ function newGame(mode, seed) {
     ver: 1, mode: mode, limit: mode === 'ziel' ? 100 : 45, goal: 10000, day: 1, start: P.startCash,
     rs: (seed === undefined ? (Date.now() ^ (Math.random() * 1e9)) : seed) | 0,
     cash: P.startCash, debt: 0, cart: 0, cap: 20, cargo: Array(NW).fill(0), loc: 'F',
-    guard: 0, mule: false, muleLast: -99, wageDue: 0,
+    guard: 0, mule: false, muleLast: -99, wageDue: 0, wDays: 0, mDays: 0,
     dev: {}, imp: {}, events: [], ost: [], wst: [], hist: {}, know: {}, notes: [], daily: { day: 1, gossip: {}, round: {}, tip: false },
     today: { sold: 0, bought: 0, wages: 0, interest: 0, w0: 0 }, notices: [], ext: null, ended: null, pending: [], stats: { trips: 0 }
   };
@@ -180,28 +181,34 @@ function quote(S, k, n, isBuy) {
 }
 
 // ---------- Löhne, Tageswechsel
-// Bargeld, das für die Löhne einer Reise von d Tagen gebraucht wird (der letzte Reisetag wird erst später fällig)
-function wageNeed(S, d) { return S.wageDue + Math.max(0, d - 1) * wagePerDay(S); }
-// Löhne wachsen mit dem Vermögen (Grundlohn + Anteil), bleiben aber moderat
+// Löhne (Raufbold/Söldner) und Futter (Maultier): pro Tag nach heutigem Vermögen, bezahlt beim Aufbruch.
+// Gespeichert werden Diensttage; der Betrag ergibt sich aus Tagen mal heutigem Satz, damit Anzeige und Rechnung übereinstimmen.
 function wageOf(S, key) { return Math.round(P.wage[key] + P.wageW[key] * Math.max(0, wealth(S))); }
-function wagePerDay(S) { return (S.guard ? wageOf(S, S.guard) : 0) + (S.mule ? wageOf(S, 'mule') : 0); }
+function guardPay(S) { return S.guard ? wageOf(S, S.guard) : 0; }
+function mulePay(S) { return S.mule ? wageOf(S, 'mule') : 0; }
+function wagePerDay(S) { return guardPay(S) + mulePay(S); }
+function wageDueNow(S) { return Math.round((S.wageDue || 0) + (S.wDays || 0) * guardPay(S) + (S.mDays || 0) * mulePay(S)); }
+// Bargeld für eine Reise von d Tagen (base Tage ohne Maultier): der letzte Reisetag wird erst später fällig, ein Maultier-Zeitgewinn kostet einmalig Futter nach
+function wageNeed(S, d, base) { return wageDueNow(S) + Math.max(0, d - 1) * wagePerDay(S) + (S.mule && base > d ? (base - d) * mulePay(S) : 0); }
 function settleWages(S) {
-  if (S.wageDue <= 0) return;
-  if (S.cash >= S.wageDue) { S.cash -= S.wageDue; S.today.wages += S.wageDue; }
+  const due = wageDueNow(S);
+  if (due <= 0) { S.wageDue = 0; S.wDays = 0; S.mDays = 0; return; }
+  if (S.cash >= due) { S.cash -= due; S.today.wages += due; }
   else {
     const gone = []; let img = '';
     if (S.guard) { gone.push(S.guard === 2 ? 'Der Söldner' : 'Der Raufbold'); img = 'bilder/figuren/fig_' + (S.guard === 2 ? 'soeldner' : 'raufbold') + '.png'; }
     if (S.mule) { gone.push('Das Maultier'); S.cash += Math.round(P.price.mule / 2); if (!img) img = 'bilder/symbole/sym_maultier.png'; }
     S.guard = 0; S.mule = false;
-    S.notices.push({ t: 'weg', img, title: gone.map((g, i) => i ? g.toLowerCase() : g).join(' und ') + (gone.length > 1 ? ' sind weg' : ' ist weg'), text: 'Der Lohn von ' + S.wageDue + ' Talern konnte nicht gezahlt werden.' + (gone.includes('Das Maultier') ? ' Das Maultier wurde für die Hälfte des Preises verkauft.' : '') });
+    const what = gone.length > 1 ? 'Lohn und Futter' : gone[0] === 'Das Maultier' ? 'Futter' : 'Lohn';
+    S.notices.push({ t: 'weg', img, title: gone.map((g, i) => i ? g.toLowerCase() : g).join(' und ') + (gone.length > 1 ? ' sind weg' : ' ist weg'), text: 'Der Betrag für ' + what + ' von ' + due + ' Talern konnte nicht gezahlt werden.' + (gone.includes('Das Maultier') ? ' Das Maultier wurde für die Hälfte des Preises verkauft.' : '') });
   }
-  S.wageDue = 0;
+  S.wageDue = 0; S.wDays = 0; S.mDays = 0;
 }
 // ein Tag vergeht (Warten oder Reisetag). Gibt Liste von Ereignissen zurück.
 function tick(S) {
   settleWages(S);
   worldStep(S);
-  S.wageDue += wagePerDay(S);
+  if (S.guard) S.wDays = (S.wDays || 0) + 1; if (S.mule) S.mDays = (S.mDays || 0) + 1;
   const before = S.debt; S.debt = Math.round(S.debt * (1 + P.interest) * 100) / 100; S.today.interest += S.debt - before;
   const out = [];
   if (S.loc && !S.travel) S.know[S.loc] = { day: S.day, p: prices(S, S.loc) };
@@ -248,6 +255,7 @@ function endDay(S) {
 // ---------- Reise
 function startTravel(S, route) {
   settleWages(S); flushImp(S);
+  if (S.mule && route.base > route.days) S.mDays = (S.mDays || 0) + route.base - route.days;
   S.travel = { from: S.loc, to: route.nodes[route.nodes.length - 1], nodes: route.nodes, edges: route.edges, base: route.base, days: route.days, i: 0, extra: 0 };
   S.stats.trips++;
   return S.travel;
@@ -551,13 +559,13 @@ function upgrade(S, id) {
   else if (id === 'mule') { S.mule = true; S.muleLast = -99; } else if (id === 'g1') S.guard = 1; else S.guard = 2;
   return true;
 }
-function dismiss(S) { S.guard = 0; }
-function giveMule(S) { if (!S.mule) return 0; S.mule = false; if (S.loc === 'S') { const v = Math.round(P.price.mule / 2); S.cash += v; return v; } return -1; }
+function dismiss(S) { S.guard = 0; S.wDays = 0; }
+function giveMule(S) { if (!S.mule) return 0; S.mule = false; S.mDays = 0; if (S.loc === 'S') { const v = Math.round(P.price.mule / 2); S.cash += v; return v; } return -1; }
 
 root.Engine = { ORTE, ONAME, WAREN, NW, OF, GRUND, EDGES, CAPS, CARTS, P, RANGNAME, SHOPS, ACC,
   newGame, price, prices, priceRaw, evMult, ostateAt, closed, wealth, cargoUnits, cargoValue, rankLimit, rankZiel, buy, sell, quote,
   tick, endDay, checkEnd, startExtension, newDayState, dist, routes, edgeId, startTravel, travelStep, arrived, arrive, resolve, payTax,
   muleReady, hindernisCosts, hearGossip, buyRound, buyTip, newsInfo, upgradeRumor, ACC_LV, tipPrice, makeRumor, runningEvents, postFee, postPriceAll, buyPost, buyPostAll,
-  creditLimit, creditFree, borrow, repay, canBuy, upgrade, dismiss, giveMule, wagePerDay, wageOf, wageNeed, settleWages, noteAlive, rnd, ri, pick };
+  creditLimit, creditFree, borrow, repay, canBuy, upgrade, dismiss, giveMule, wagePerDay, wageOf, wageNeed, wageDueNow, guardPay, mulePay, settleWages, noteAlive, rnd, ri, pick };
 if (typeof module !== 'undefined') module.exports = root.Engine;
 })(typeof window !== 'undefined' ? window : globalThis);
