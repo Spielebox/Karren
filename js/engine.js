@@ -139,9 +139,9 @@ function worldStep(S) {
 function cargoUnits(S) { return S.cargo.reduce((a, b) => a + b, 0); }
 function cargoValue(S) { return S.cargo.reduce((s, n, k) => s + n * WAREN[k].b, 0); }
 function wealth(S) { return Math.round(S.cash - S.debt + cargoValue(S)); }
-function rankLimit(w) { return w < 6500 ? 0 : w < 12000 ? 1 : w < 18000 ? 2 : 3; }
+function rankLimit(w) { return w < 10000 ? 0 : w < 20000 ? 1 : w < 40000 ? 2 : w < 100000 ? 3 : 4; }
 function rankZiel(d) { return d <= 20 ? 3 : d <= 28 ? 2 : d <= 45 ? 1 : 0; }
-const RANGNAME = ['Lehrling', 'Händler', 'Kaufmann', 'Handelsfürst'];
+const RANGNAME = ['Lehrling', 'Händler', 'Kaufmann', 'Handelsfürst', 'Handelskönig'];
 
 // ---------- Handel
 // Preiswirkung deiner Geschäfte: bei P.deferred erst beim Verlassen des Ortes
@@ -404,16 +404,46 @@ function rumorLevel(S, o) {
   const d = { F: [0.7, 0.25], A: [0.2, 0.55], N: [0.4, 0.4], H: [0.4, 0.4], S: [0.4, 0.4], B: [0.4, 0.4] }[o]; const x = rnd(S);
   return x < d[0] ? 1 : x < d[0] + d[1] ? 2 : 3;
 }
-const RUMOR_REAL = 0.8;
+// Tratsch: konkrete Preise mit Tag. Wahrheitsgehalt je nach Genauigkeit (Humpen).
+const ACC_LV = [0, 0.55, 0.75, 0.95];   // Chance, dass die Aussage stimmt
+const CORR_LV = [0, 0, 0.45, 0.8];      // Chance, dass sich der Wirt bei einer Runde korrigiert
+function upcoming(S) { return S.events.filter(e => e.start > S.day && e.start <= S.day + 6); }
+function fakeEvent(S) { return { o: pick(S, ORTE), k: ri(S, NW), dir: rnd(S) < 0.5 ? -1 : 1, start: S.day + 2 + ri(S, 5) }; }
+function priceAt(S, ev, real) {
+  if (real) return Math.max(1, Math.round(priceRaw(S, ev.o, ev.k) / evMult(S, ev.o, ev.k) * evMult(S, ev.o, ev.k, ev.start)));
+  const f = ev.dir > 0 ? 1.35 + 0.25 * rnd(S) : 0.60 + 0.15 * rnd(S);
+  return Math.max(1, Math.round(priceRaw(S, ev.o, ev.k) / evMult(S, ev.o, ev.k) * f));
+}
+function priceRumor(S, ev, real, level, src) {
+  return { t: 'geruecht', kind: 'preis', o: ev.o, k: ev.k, dir: ev.dir, start: ev.start, real, level, got: S.day, src, st: ri(S, 9000), v: priceAt(S, ev, real) };
+}
+function wegRumor(S, level, src, forceReal) {
+  const act = S.wst.filter(w => w.to >= S.day && (w.type === 'rob' || w.type === 'bau'));
+  const real = act.length > 0 && (forceReal || rnd(S) < ACC_LV[level]);
+  let w;
+  if (real) w = pick(S, act);
+  else { const rob = rnd(S) < 0.6; const from = rob ? S.day : S.day + ri(S, 3); w = { e: pick(S, EDGES), type: rob ? 'rob' : 'bau', from, to: from + (rob ? ri(S, 4) : 2 + ri(S, 3)) }; }
+  return { t: 'geruecht', kind: w.type === 'bau' ? 'bau' : 'rob', e: w.e, from: Math.max(w.from, S.day), to: w.to, start: Math.max(w.from, S.day), real, level, got: S.day, src, st: ri(S, 9000) };
+}
 function makeRumor(S, level) {
-  const up = S.events.filter(e => e.start > S.day && e.start <= S.day + 6);
-  let ev, real = false;
-  if (up.length && rnd(S) < RUMOR_REAL) { ev = pick(S, up); real = true; }
-  else ev = { o: pick(S, ORTE), k: ri(S, NW), dir: rnd(S) < 0.5 ? -1 : 1, start: S.day + 2 + ri(S, 4) };
-  return { t: 'geruecht', o: ev.o, k: ev.k, dir: ev.dir, start: ev.start, real, level, got: S.day, src: S.loc };
+  if (rnd(S) < 0.2) return wegRumor(S, level, S.loc);
+  const up = upcoming(S); let ev, real = false;
+  if (up.length && rnd(S) < ACC_LV[level]) { ev = pick(S, up); real = true; } else ev = fakeEvent(S);
+  return priceRumor(S, ev, real, level, S.loc);
+}
+// Eine Runde: derselbe Tipp wird genauer. Ein falscher Tipp wird manchmal vom Wirt berichtigt.
+function upgradeRumor(S, r) {
+  r.level++; delete r.corr;
+  if (!r.real && rnd(S) < CORR_LV[r.level]) {
+    if (r.kind === 'preis') {
+      const up = upcoming(S);
+      if (up.length) { const ev = pick(S, up); Object.assign(r, priceRumor(S, ev, true, r.level, r.src), { got: r.got, corr: true }); }
+    } else { const n = wegRumor(S, r.level, r.src, true); if (n.real) Object.assign(r, n, { got: r.got, corr: true }); }
+  }
+  return r;
 }
 function noteAlive(S, n) {
-  if (n.t === 'geruecht') return S.day <= Math.min(n.got + 5, n.start + 5);
+  if (n.t === 'geruecht') return n.kind === 'preis' || !n.kind ? S.day <= n.start : S.day <= n.to;
   if (n.t === 'post') return S.day <= n.got + 5;
   return true;
 }
@@ -425,27 +455,39 @@ function hearGossip(S) {
 function buyRound(S, withBeer) {
   const g = S.daily.gossip[S.loc]; if (!g || g.level >= 3) return { ok: false };
   if (withBeer) { if (S.cargo[3] < 1) return { ok: false }; S.cargo[3]--; } else { if (S.cash < 15) return { ok: false }; S.cash -= 15; }
-  // Derselbe Tipp wird genauer (nicht ein neuer)
-  const lvl = g.level + 1, a = g.note;
-  const n = S.notes.find(x => x.t === 'geruecht' && x.got === a.got && x.src === a.src && x.o === a.o && x.k === a.k && x.start === a.start);
-  if (n) n.level = lvl; a.level = lvl; g.level = lvl;
+  const a = g.note;
+  const n = S.notes.find(x => x.t === 'geruecht' && x.got === a.got && x.src === a.src && x.st === a.st);
+  upgradeRumor(S, a); g.level = a.level;
+  if (n && n !== a) Object.assign(n, a);
   return { ok: true, rumor: a };
 }
 function tipPrice(S) { return Math.max(40, Math.round(wealth(S) * 0.025)); }
 function buyTip(S) {
   const p = tipPrice(S); if (S.daily.tip || S.cash < p) return { ok: false };
   S.cash -= p; S.daily.tip = true; const out = [];
-  const up = S.events.filter(e => e.start > S.day && e.start <= S.day + 6);
-  const used = new Set();
+  const up = upcoming(S); const used = new Set();
   for (let i = 0; i < 3; i++) {
     const pool = up.filter(e => !used.has(e));
-    if (!pool.length) break;
-    const real = rnd(S) < 0.95; let r;
-    if (real) { const e = pick(S, pool); used.add(e); r = { t: 'geruecht', o: e.o, k: e.k, dir: e.dir, start: e.start, real: true, level: 3, got: S.day, src: 'N' }; }
-    else { r = { t: 'geruecht', o: pick(S, ORTE), k: ri(S, NW), dir: rnd(S) < 0.5 ? -1 : 1, start: S.day + 2 + ri(S, 4), real: false, level: 3, got: S.day, src: 'N' }; }
+    const real = pool.length > 0 && rnd(S) < ACC_LV[3];
+    let r;
+    if (real) { const e = pick(S, pool); used.add(e); r = priceRumor(S, e, true, 3, 'N'); }
+    else r = (i === 2 && rnd(S) < 0.4) ? wegRumor(S, 3, 'N') : priceRumor(S, fakeEvent(S), false, 3, 'N');
+    if (!pool.length && !real && r.kind === 'preis' && i > 0) break;
     out.push(r); S.notes.push(r);
   }
   return { ok: true, price: p, rumors: out };
+}
+
+// ---------- Zeitung: Termine, Sichtungen
+function newsInfo(S) {
+  const termine = S.ost.filter(e => (e.type === 'feiertag' || e.type === 'fest') && e.to >= S.day && e.from <= S.day + 3).map(e => ({ o: e.o, type: e.type, from: e.from, to: e.to })).sort((a, b) => a.from - b.from);
+  const weg = []; let i = 0;
+  for (const w of S.wst) {
+    i++; if (hash(S.seed0, S.day, i * 7 + 3) > 0.8) continue;
+    if (w.type === 'bau' && w.to >= S.day && w.from <= S.day + 3) weg.push({ kind: 'bau', e: w.e, from: w.from, to: w.to });
+    else if (w.type === 'rob' && w.to >= S.day - 2 && w.from <= S.day) weg.push({ kind: 'rob', e: w.e, seen: Math.max(0, S.day - w.from) });
+  }
+  return { termine, weg };
 }
 
 // ---------- Postamt
@@ -515,7 +557,7 @@ function giveMule(S) { if (!S.mule) return 0; S.mule = false; if (S.loc === 'S')
 root.Engine = { ORTE, ONAME, WAREN, NW, OF, GRUND, EDGES, CAPS, CARTS, P, RANGNAME, SHOPS, ACC,
   newGame, price, prices, priceRaw, evMult, ostateAt, closed, wealth, cargoUnits, cargoValue, rankLimit, rankZiel, buy, sell, quote,
   tick, endDay, checkEnd, startExtension, newDayState, dist, routes, edgeId, startTravel, travelStep, arrived, arrive, resolve, payTax,
-  muleReady, hindernisCosts, hearGossip, buyRound, buyTip, tipPrice, makeRumor, runningEvents, postFee, postPriceAll, buyPost, buyPostAll,
+  muleReady, hindernisCosts, hearGossip, buyRound, buyTip, newsInfo, upgradeRumor, ACC_LV, tipPrice, makeRumor, runningEvents, postFee, postPriceAll, buyPost, buyPostAll,
   creditLimit, creditFree, borrow, repay, canBuy, upgrade, dismiss, giveMule, wagePerDay, wageOf, wageNeed, settleWages, noteAlive, rnd, ri, pick };
 if (typeof module !== 'undefined') module.exports = root.Engine;
 })(typeof window !== 'undefined' ? window : globalThis);

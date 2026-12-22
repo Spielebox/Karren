@@ -8,13 +8,59 @@ const REG = { F: 'in der Stadt', A: 'im Hafen', N: 'in den Nebeln', H: 'im Gebir
 
 // ---------- Gerüchte
 UI.humpen = lvl => `<span class="humpen">${[1, 2, 3].map(i => `<img class="${i <= lvl ? '' : 'off'}" src="bilder/waren/ware_bier.png" alt="">`).join('')}</span>`;
-UI.rumorText = r => {
-  const w = WAREN[r.k].n, o = ONAME[r.o];
-  if (r.level === 1) return `„Man munkelt, ${REG[r.o]} soll sich bald etwas tun. Mehr weiß ich auch nicht.“`;
-  if (r.level === 2) return `„Bei ${w} in ${o} soll sich bald etwas tun. Ob rauf oder runter, weiß keiner so genau.“`;
-  return `„In ${o} wird ${w} bald ${r.dir > 0 ? 'knapp und teuer' : 'billig'}. Ab etwa Tag ${r.start}.“`;
+// ---- Tratsch-Geschichten (je Ware und Richtung mehrere Varianten, {P} = Person des Ortes)
+const PERS = {
+  F: ['der Marktschreier', 'die Eierfrau Gerda', 'der Waagenmeister', 'ein Händler mit zu vielen Ringen', 'der Stoffhändler'],
+  A: ['der Hafenmeister', 'ein betrunkener Matrose', 'die Fischersfrau', 'der Leuchtturmwärter', 'ein Möwenflüsterer'],
+  N: ['ein Schmuggler', 'der Fährmann', 'der blinde Lotse', 'eine Fischerin im Ölmantel', 'der Nebelwächter'],
+  H: ['der Schmied', 'ein Zwerg mit Zopfbart', 'der Steiger', 'die Zwergin vom Bergwerk', 'der Grubenhund-Besitzer'],
+  S: ['Bruder Kellermeister', 'der Abt', 'der Küster', 'Schwester Brauerin', 'ein Pilger mit Durst'],
+  B: ['die Burgherrin', 'der Hofnarr', 'der Kämmerer', 'ein Schnösel in Samt', 'der Burgkoch']
 };
-const ACCTXT = ['', 'grob: nur die Gegend', 'mittel: Ort und Ware, Richtung offen', 'genau: Ort, Ware, Richtung und Tag'];
+const STORY = [
+  [['{P} hat beim Angeln einen Wal gefangen, mit sehr viel Fisch drumherum.', 'Die Netze sind so voll, dass {P} nicht weiß, wohin mit dem Fang.', '{P} hat Fisch gegen Murmeln getauscht, und jetzt liegt überall welcher herum.', 'Ein Schwarm hat sich selbst an Land geworfen, behauptet {P}.'],
+   ['Eine Möwe hat den halben Fang gestohlen, sagt {P}.', '{P} behauptet, die Fische streiken wegen des Wetters.', 'Der Fang blieb aus, weil {P} den Köder vergessen hat.', 'Die Fische sind weggezogen, sagt {P}, und haben keine Adresse hinterlassen.']],
+  [['{P} hat zu viel Käse bestellt und kriegt ihn nicht mehr los.', 'Die Kühe geben Rekordmilch, und {P} schwört, man rieche es bis zum Mond.', 'Ein Käselaib ist explodiert, erzählt {P}, nun gibt es Käse für alle.', '{P} verschenkt Käse, damit der Keller wieder frei wird.'],
+   ['Die Mäuse haben den Käsevorrat gefressen, jammert {P}.', '{P} hat den Käse zum Heilmittel erklärt, jetzt will ihn jeder.', 'Ein Käselaib ist den Berg hinuntergerollt, {P} sucht ihn noch.', 'Die Kühe streiken, erzählt {P}, sie wollen mehr Gras und weniger Gerede.']],
+  [['Die Bienen sind in Rausch geraten, meldet {P}, und liefern Honig ohne Ende.', '{P} hat den Bienenstock umgestoßen, nun läuft Honig durch die Gassen.', 'Ein Imker hat {P} den ganzen Keller vollgestellt.', '{P} hat sich im Honigfass verirrt und bringt es nicht mehr los.'],
+   ['Die Bienen streiken, sagt {P}, bis es mehr Blumen gibt.', 'Ein Bär hat sich über den Honig hergemacht, erzählt {P}.', '{P} hat den ganzen Honig in den Tee gekippt.', 'Im Bienenstock herrscht Zank, berichtet {P}, und keiner arbeitet mehr.']],
+  [['{P} hat ein Fass angestochen, und nun fließt das Bier in Strömen.', 'Beim Brauen ist etwas schiefgegangen, sagt {P}, jetzt gibt es Bier im Überfluss.', '{P} hat zu viel Hopfen bestellt und braut Tag und Nacht.', 'Ein Bierwagen ist umgekippt, und {P} sammelt die Reste mit dem Eimer.'],
+   ['Der Durst im Ort ist riesig, {P} kommt mit dem Zapfen nicht nach.', 'Ein Fass ist leer, weil {P} nachts heimlich getrunken hat.', 'Die Brauerei steht still, {P} hat den Schlüssel verloren.', 'Ein Fest naht, und {P} sagt, die Kehlen seien schon vorgewärmt.']],
+  [['{P} ist beim Graben auf eine Ader gestoßen, die nicht aufhören will.', 'Das Bergwerk ächzt unter Erz, und {P} will es fast verschenken.', 'Ein Erzzug ist entgleist, erzählt {P}, nun liegt überall Erz herum.', 'Ein Stollen hat sich geöffnet, sagt {P}, und er ist randvoll.'],
+   ['Ein Stollen ist eingestürzt, erzählt {P}, nun gibt es kaum Erz.', '{P} hat Erz für ein riesiges Standbild bestellt.', '{P} behauptet, in den Gruben spukt es, und keiner fährt mehr ein.', 'Die Hacken sind stumpf geworden, klagt {P}, und das Erz bleibt im Berg.']],
+  [['Ein Schiff voller Gewürze hat sich verfahren, sagt {P}, und alles ist überfüllt.', '{P} hat den Pfeffer ausgeschüttet, jetzt niest die ganze Stadt und die Preise fallen.', '{P} hat das Lager aufgeräumt und tonnenweise Gewürze gefunden.', 'Ein Gewürzhändler ist auf Pfeffer ausgerutscht, erzählt {P}, und hat alles verschleudert.'],
+   ['Die Karawane mit den Gewürzen ist verschwunden, flüstert {P}.', '{P} hat alles Salz und Pfeffer für eine Hochzeit gekauft.', 'Der Zoll hat die Gewürze beschlagnahmt, jammert {P}.', 'Ein Gewürzdieb ist unterwegs, warnt {P}, und alle horten.']],
+  [['{P} hat eine Zwergenfabrik entdeckt, die nachts weiterläuft.', 'Gartenzwerge sind aus der Mode, sagt {P}, keiner will sie mehr.', '{P} hat aus Versehen hundert Zwerge bestellt.', 'Ein Zwergenaufstand hat Lagerhallen geöffnet, berichtet {P}.'],
+   ['Plötzlich will jeder einen Gartenzwerg, schwärmt {P}.', 'Die Zwerge sind nachts abgehauen, sagt {P}.', '{P} hat einen Zwerg zum Maskottchen gemacht, nun sind alle verrückt danach.', 'Ein Zwerg hat sich in einer Torte versteckt, erzählt {P}, jetzt sucht man überall nach neuen.']],
+  [['{P} hat ein Rumfass gefunden, und es war noch voll.', 'Der Rum fließt, weil {P} eine ganze Schiffsladung verschenkt hat.', '{P} hat zu viel gebrannt und weiß jetzt nicht, wohin damit.', 'Ein Pirat hat seinen Rum gegen eine Mütze getauscht, erzählt {P}.'],
+   ['Der Rum ist aus, {P} schwört, die Matrosen waren es.', '{P} hat den Rum aus medizinischen Gründen weggeschlossen.', 'Ein Pirat hat {P} die Vorräte abgenommen.', 'Ein Schiff mit Rum ist gesunken, klagt {P}, aber man hört, die Fässer schwimmen.']],
+  [['{P} hat einen Schatz ausgegraben und verkauft ihn jetzt günstig.', 'Die Edelsteine sind aus Glas, behauptet {P}, deshalb fällt der Preis.', 'Ein Juwelier macht Räumungsverkauf, erzählt {P}.', 'Eine Truhe ist aufgebrochen, berichtet {P}, jetzt funkelt es überall.'],
+   ['{P} hat ein Collier verloren und zahlt jeden Preis.', 'In der Mine findet man nichts mehr, sagt {P}.', 'Eine Hochzeit steht an, und {P} braucht Edelsteine.', 'Ein Drache sitzt auf dem Schatz, flüstert {P}, und gibt nichts her.']]
+];
+const VAGUE = [
+  ['Hört man in {O}: Der Preis für {W} soll bald fallen. Sicher ist das nicht, {P} hat es von jemandem, der es von jemandem hörte.', '{P} nuschelt etwas von sinkenden Preisen für {W} in {O}. Vielleicht war es auch der Wein.', 'In {O} soll der Preis für {W} bald sinken, sagt man. Einen Betrag nennt niemand.', 'Ein Gerücht ohne Hand und Fuß: In {O} fällt der Preis für {W}. {P} zuckt mit den Schultern.', 'Irgendwer sagt, der Preis für {W} in {O} falle bald. Ob es stimmt, weiß nur der Nebel.', 'Wenn {P} recht hat, sinkt der Preis für {W} in {O} bald. Meistens hat {P} aber nicht recht.'],
+  ['Hört man in {O}: Der Preis für {W} soll bald steigen. Sicher ist das nicht, {P} hat es von jemandem, der es von jemandem hörte.', '{P} nuschelt etwas von steigenden Preisen für {W} in {O}. Vielleicht war es auch der Wein.', 'In {O} soll der Preis für {W} bald steigen, sagt man. Einen Betrag nennt niemand.', 'Ein Gerücht ohne Hand und Fuß: In {O} steigt der Preis für {W}. {P} zuckt mit den Schultern.', 'Irgendwer sagt, der Preis für {W} in {O} steige bald. Ob es stimmt, weiß nur der Nebel.', 'Wenn {P} recht hat, steigt der Preis für {W} in {O} bald. Meistens hat {P} aber nicht recht.']
+];
+const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
+const fillP = (t, p, w, o) => cap1(t.replace(/^\{P\}/, cap1(p)).replace(/\{P\}/g, p).replace(/\{W\}/g, w).replace(/\{O\}/g, o));
+UI.rumorText = r => {
+  const oN = r.kind === 'preis' || !r.kind ? ONAME[r.o] : '', st = r.st || 0, pre = r.corr ? 'Moment, ich korrigiere mich: ' : '';
+  if (r.kind === 'rob' || r.kind === 'bau') {
+    const rob = r.kind === 'rob', way = r.e ? `${ONAME[r.e[0]]}–${ONAME[r.e[1]]}` : '';
+    if (r.level === 1) return pre + (rob ? '„Auf den Straßen soll sich wieder Gesindel herumtreiben. Wo genau, weiß keiner.“' : '„Irgendwo soll an einer Straße gebaut werden. Mehr weiß ich nicht.“');
+    if (r.level === 2) return pre + (rob ? `„Auf dem Weg ${way} sollen Räuber lauern.“` : `„Auf dem Weg ${way} soll gebaut werden.“`);
+    return pre + (rob ? `„Auf dem Weg ${way} lauern Räuber, noch etwa ${dayLabel(Math.max(1, r.to - UI.S.day + 1))}.“` : `„Auf dem Weg ${way} wird gebaut, von Tag ${r.from} bis Tag ${r.to}.“`);
+  }
+  const w = WAREN[r.k].n, ps = PERS[r.o], P = ps[st % ps.length], d = r.dir > 0 ? 1 : 0;
+  if (r.level === 1) { const v = VAGUE[d]; return '„' + fillP(v[(st >> 3) % v.length], P, w, oN) + '“'; }
+  const sl = STORY[r.k][d], story = fillP(sl[(st >> 3) % sl.length], P, w, oN);
+  if (r.level === 2) {
+    const off = ((st % 5) - 2) * 0.03, lo = Math.max(1, Math.round(r.v * (0.86 + off))), hi = Math.max(lo + 1, Math.round(r.v * (1.12 + off)));
+    return `${pre}„${story} Der Preis für ${w} in ${oN} soll um Tag ${r.start} zwischen ${lo} und ${hi} Taler liegen.“`;
+  }
+  return `${pre}„${story} An Tag ${r.start} liegt der Preis für ${w} in ${oN} bei ${r.v} Taler.“`;
+};
+const ACCTXT = ['', 'vage: nur die Richtung, sehr unsicher (ca. 55 %)', 'mittel: Preisbereich und Tag (ca. 75 %)', 'genau: fester Preis und Tag (ca. 95 %)'];
 const HEAD_CHEAP = ['Fisch-Schwemme', 'Käse im Überfluss', 'Honigernte übertrifft alle Erwartungen', 'Bierfässer überall', 'Bergwerk meldet Rekordfunde', 'Gewürze im Überfluss', 'Gartenzwerg-Flut', 'Rum-Lieferung eingetroffen', 'Edelstein-Fund gemeldet'];
 const HEAD_DEAR = ['Fisch bleibt aus', 'Käse wird knapp', 'Honig rar', 'Durst im Land: Bier knapp', 'Erz stark gefragt', 'Gewürze rar: Händler zahlen mehr', 'Gartenzwerge reißend gefragt', 'Rum ausverkauft', 'Edelsteine begehrt'];
 
@@ -71,9 +117,9 @@ const KN = {
 VIEWS.kneipe = () => {
   const S = UI.S, o = S.loc, k = KN[o], g = S.daily.gossip[o], rd = S.daily.round[o];
   const hasBeer = S.cargo[3] > 0;
-  let tr = g ? `<div class="panel" style="background:#fbf1d6"><div class="flex" style="align-items:center;gap:8px">${ico('geruecht', 28)}<div><div class="serif" style="font-size:16px">Heutiger Tratsch</div><div class="sub" style="color:var(--green)">${g.level > 1 ? 'nach einer Runde genauer' : ''}</div></div></div>
+  let tr = g ? `<div class="panel" style="background:#fbf1d6"><div class="flex" style="align-items:center;gap:8px">${ico('geruecht', 28)}<div><div class="serif" style="font-size:16px">Heutiger Tratsch</div><div class="sub" style="color:var(--green)">${g.note.corr ? 'Der Wirt hat sich korrigiert' : g.level > 1 ? 'nach einer Runde genauer' : ''}</div></div></div>
     <div class="tx serif" style="font-size:14.5px;margin:8px 2px;line-height:1.4">${UI.rumorText(g.note)}</div><hr style="border:0;border-top:1px solid #c5ab7a"><div class="flex" style="align-items:center;gap:8px;margin-top:6px"><span style="font-size:12px">Genauigkeit</span>${UI.humpen(g.level)}</div><div class="note">${ACCTXT[g.level]}</div></div>` : '';
-  const tip = o === 'N' ? `<button class="btn ${S.daily.tip || S.cash < E.tipPrice(S) ? 'dis' : ''}" data-a="tip">Sicherer Tipp<small>3 genaue Ereignisse (ca. 95 %) · ${E.tipPrice(S)} Taler${S.daily.tip ? ' · heute schon gekauft' : ''}</small></button>` : '';
+  const tip = o === 'N' ? `<button class="btn ${S.daily.tip || S.cash < E.tipPrice(S) ? 'dis' : ''}" data-a="tip">Sicherer Tipp<small>3 genaue Preis-Tipps (ca. 95 %) · ${E.tipPrice(S)} Taler${S.daily.tip ? ' · heute schon gekauft' : ''}</small></button>` : '';
   return `${top({ to: 'ort', t: 'Ort' })}<div class="main"><div class="ortimg" style="height:auto;aspect-ratio:3/2"><img src="bilder/szenen/${k.scene}.png" style="object-position:50% 50%" alt=""><div class="shade"></div><div class="nm" style="font-size:26px">${k.name}</div></div>
   <div class="hdr" style="margin:-48px 4px 8px 8px;position:relative"><img class="fig" src="bilder/figuren/${k.fig}.png" alt="" style="height:118px"><div class="bubble" style="margin-top:56px">${k.hi}</div></div>
   <button class="btn ${g ? 'dis' : ''}" data-a="hear">Tratsch hören<small>kostenlos, einmal pro Tag${g ? ' · heute schon gehört' : ''}</small></button>
@@ -87,7 +133,7 @@ ACT.tip = () => { const r = E.buyTip(UI.S); if (!r.ok) return toast('Heute gibt 
 VIEWS.tipp = () => {
   const r = UI.tipRes;
   return `${top({ to: 'kneipe', t: 'Kneipe' })}<div class="main"><div class="panel"><h2>Sicherer Tipp</h2><div class="sub">Bezahlt: ${fmt(r.price)} Taler · Genauigkeit ${UI.humpen(3)}</div></div>
-  ${r.rumors.length ? r.rumors.map(x => `<div class="mld">${wimg(x.k)}<div><div class="a">${UI.rumorText(x)}</div></div></div>`).join('') : '<div class="panel">Der Informant zuckt mit den Schultern. Im Moment ist nichts in Sicht.</div>'}
+  ${r.rumors.length ? r.rumors.map(x => `<div class="mld">${x.k !== undefined ? wimg(x.k) : ico(x.kind === 'bau' ? 'wegschild' : 'raeuber')}<div><div class="a">${UI.rumorText(x)}</div></div></div>`).join('') : '<div class="panel">Der Informant zuckt mit den Schultern. Im Moment ist nichts in Sicht.</div>'}
   <div class="note">Die Tipps stehen auch im Notizbuch.</div></div><div class="foot"><button class="btn gold g1" style="margin:0" data-a="back" data-to="kneipe">Zurück</button></div>`;
 };
 
@@ -98,9 +144,15 @@ VIEWS.zeitung = () => {
     const cheap = e.dir < 0; const head = (cheap ? HEAD_CHEAP : HEAD_DEAR)[e.k];
     return `<div class="mld" style="background:#fff;padding:8px">${wimg(e.k)}<div><div class="serif" style="font-size:15px">${head}</div><div style="margin:3px 0"><span class="tag ${cheap ? 'g' : 't'}" style="display:inline-block;font-size:11px;color:#fff;border-radius:9px;padding:2px 8px;background:${cheap ? 'var(--down)' : 'var(--up)'}">${cheap ? '▼' : '▲'} ${WAREN[e.k].n}</span></div><div class="sub">in ${ONAME[e.o]} · noch ${dayLabel(e.left)}</div></div></div>`;
   }).join('') : '<div class="mld"><div class="a">Heute keine Schlagzeilen über Preise. Ruhige Zeiten für Händler.</div></div>';
+  const nw = E.newsInfo(S);
+  const wayN = e => `${ONAME[e[0]]}–${ONAME[e[1]]}`;
+  const dd = e => e.from <= S.day ? (e.to > e.from ? `heute, bis Tag ${e.to}` : 'heute') : (e.to > e.from ? `Tag ${e.from}–${e.to}` : `Tag ${e.from}`);
+  const term = nw.termine.map(t => `<div class="mld" style="background:#fff;padding:8px">${t.type === 'fest' ? wimg(3) : ico('zeit')}<div><div class="serif" style="font-size:15px">${t.type === 'fest' ? 'Fest in ' + ONAME[t.o] : 'Feiertag in ' + ONAME[t.o]}</div><div class="sub">${dd(t)} · ${t.type === 'fest' ? 'Markt offen, Bier, Honig, Käse, Rum teurer' : 'Markt geschlossen'}</div></div></div>`).join('');
+  const wegs = nw.weg.map(w => `<div class="mld" style="background:#fff;padding:8px">${ico(w.kind === 'bau' ? 'wegschild' : 'raeuber')}<div><div class="serif" style="font-size:15px">${w.kind === 'bau' ? 'Baustelle auf dem Weg ' + wayN(w.e) : 'Räuber gesichtet auf dem Weg ' + wayN(w.e)}</div><div class="sub">${w.kind === 'bau' ? dd(w) : (w.seen > 0 ? 'Sichtung vor ' + dayLabel(w.seen) : 'Sichtung von heute') + ' · ob sie noch dort sind, weiß niemand'}</div></div></div>`).join('');
+  const extra = (term || wegs) ? `<div class="serif" style="font-size:15px;margin:10px 0 6px">Termine und Wege</div>${term}${wegs}` : '';
   return `${top({ to: 'ort', t: 'Ort' })}<div class="main"><div class="panel paper"><div class="flex" style="gap:10px;align-items:center">${ico('zeitung', 50)}<div><h2 style="margin:0;font-size:24px">${UI.ZEIT[S.loc]}</h2><div class="sub">${ONAME[S.loc]} · Ausgabe von Tag ${S.day}</div></div></div><hr style="border:0;border-top:2px solid var(--dark);margin:8px 0">
-  <div class="serif" style="font-size:15px;margin-bottom:6px">Meldungen aus dem Umland</div>${items}
-  <div class="note">Die Zeitung nennt nur die Schlagzeile. Wie stark der Preis steigt oder fällt, siehst du auf der Preistafel.</div><div class="note" style="margin-top:8px"><b>Weitere Blätter:</b> Hafenpost (Ankerstedt) · Grubenblatt (Hammerhall) · Klosterbote (Sankt Humpen) · Zwielicht (Nebelbucht) · Silberlöffel (Schnöselstein)</div></div></div>
+  <div class="serif" style="font-size:15px;margin-bottom:6px">Meldungen aus dem Umland</div>${items}${extra}
+  <div class="note">Die Zeitung nennt Schlagzeilen, Feste und Feiertage der nächsten Tage sowie Sichtungen auf den Wegen. Sichtungen können schon veraltet sein. Wie stark der Preis steigt oder fällt, siehst du auf der Preistafel.</div><div class="note" style="margin-top:8px"><b>Weitere Blätter:</b> Hafenpost (Ankerstedt) · Grubenblatt (Hammerhall) · Klosterbote (Sankt Humpen) · Zwielicht (Nebelbucht) · Silberlöffel (Schnöselstein)</div></div></div>
   <div class="foot"><button class="btn gold g1" style="margin:0" data-a="back" data-to="ort">Zurück</button></div>`;
 };
 
@@ -180,15 +232,15 @@ ACT.buyup = d => { if (E.upgrade(UI.S, d.id)) { UI.save(); render(); } };
 VIEWS.begleiter = () => {
   const S = UI.S;
   return `${top({ to: 'ort', t: 'Ort' })}<div class="main"><div class="panel paper"><h2>Begleiter</h2>
-  ${S.guard ? `<div class="mld"><img src="bilder/figuren/fig_${S.guard === 2 ? 'soeldner' : 'raufbold'}.png" alt=""><div class="g1"><div class="a">${S.guard === 2 ? 'Söldner' : 'Raufbold'}</div><div class="b old">Lohn ${E.P.wage[S.guard]} Taler pro Tag · Überfälle werden zu ${S.guard === 2 ? 95 : 75} % verhindert</div></div></div><button class="btn" data-a="fire">Entlassen<small>überall möglich, Neuanheuern kostet wieder die Gebühr</small></button>` : '<div class="note">Kein Leibwächter.</div>'}
-  ${S.mule ? `<div class="mld"><img src="bilder/symbole/sym_maultier.png" alt=""><div class="g1"><div class="a">Maultier</div><div class="b old">Lohn 6 Taler pro Tag${E.muleReady(S) ? ' · ausgeruht' : ' · noch erschöpft'}</div></div></div><button class="btn" data-a="givemule">Maultier abgeben<small>Geld (ca. die Hälfte) gibt es nur in Sankt Humpen${S.loc === 'S' ? '' : ', sonst nichts'}</small></button>` : '<div class="note">Kein Maultier.</div>'}
+  ${S.guard ? `<div class="mld"><img src="bilder/figuren/fig_${S.guard === 2 ? 'soeldner' : 'raufbold'}.png" alt=""><div class="g1"><div class="a">${S.guard === 2 ? 'Söldner' : 'Raufbold'}</div><div class="b old">Lohn ${E.wageOf(S, S.guard)} Taler pro Tag · Überfälle werden zu ${S.guard === 2 ? 95 : 75} % verhindert</div></div></div><button class="btn" data-a="fire">Entlassen<small>jederzeit möglich, Neuanheuern kostet wieder die Gebühr</small></button>` : '<div class="note">Kein Leibwächter.</div>'}
+  ${S.mule ? `<div class="mld"><img src="bilder/symbole/sym_maultier.png" alt=""><div class="g1"><div class="a">Maultier</div><div class="b old">Lohn ${E.wageOf(S, 'mule')} Taler pro Tag${E.muleReady(S) ? ' · ausgeruht' : ' · noch erschöpft'}</div></div></div><button class="btn" data-a="givemule">Maultier abgeben<small>jederzeit möglich · Geld (ca. die Hälfte) nur in Sankt Humpen${S.loc === 'S' ? '' : ', sonst nichts'}</small></button>` : '<div class="note">Kein Maultier.</div>'}
   ${S.wageDue ? `<div class="note">Löhne bei Aufbruch fällig: ${fmt(S.wageDue)} Taler</div>` : ''}</div></div><div class="foot"><button class="btn gold g1" style="margin:0" data-a="back" data-to="ort">Zurück</button></div>`;
 };
 ACT.fire = () => { if (confirm('Leibwächter entlassen?')) { E.dismiss(UI.S); UI.save(); render(); } };
 ACT.givemule = () => { if (!confirm('Maultier wirklich abgeben?')) return; const r = E.giveMule(UI.S); UI.save(); toast(r > 0 ? `Maultier verkauft: +${fmt(r)} Taler.` : 'Das Maultier ist weg. Geld gibt es nur im Kloster Sankt Humpen.'); render(); };
 
 // ---------- Ende
-const RIMG = ['lehrling', 'haendler', 'kaufmann', 'handelsfuerst'];
+const RIMG = ['lehrling', 'haendler', 'kaufmann', 'handelsfuerst', 'handelsfuerst'];
 UI.recordEnd = function () {
   const S = UI.S, e = S.ended; if (!e || e.recorded) return; e.recorded = true; const R = UI.rec; let nb = false;
   if (S.ext) { const t = R.ext; t.last.unshift(e.day); t.last = t.last.slice(0, 3); if (t.best === null || e.day > t.best) { t.best = e.day; nb = true; } }
@@ -243,7 +295,7 @@ VIEWS.hilfe = v => {
   const H = [['ware_fisch', 'Kaufen und verkaufen', 'Kaufe dort, wo eine Ware günstig ist, und verkaufe dort, wo sie teuer ist. Handeln kostet keine Zeit. Jede Einheit, die du kaufst oder verkaufst, schiebt den Preis um etwa 1 %.'],
     ['sym:kompass', 'Reisen', 'Jede Reise kostet Tage, unterwegs kann etwas passieren. Der Wagen auf der Karte zeigt, wo du bist. Warten kostet ebenfalls einen Tag.'],
     ['sym:zeitung', 'Preise lesen', 'Pfeile zeigen die Änderung zum Vortag. Gold: teuer, blau: günstig im Vergleich zum Grundpreis. Die Zeitung nennt laufende Preisereignisse, das Notizbuch merkt sich alle Preise.'],
-    ['sym:geruecht', 'Gerüchte und Post', 'Gerüchte aus der Kneipe stimmen meist, sind aber oft ungenau (Humpen zeigen, wie genau). Eine Runde macht denselben Tipp genauer. Das Postamt liefert verlässliche Preise und Meldungen, auch über Wege: Baustellen und Räuber-Sichtungen.'],
+    ['sym:geruecht', 'Gerüchte und Post', 'Der Tratsch in der Kneipe sagt Preise voraus, mit Geschichte und Tag. Eine Humpen: nur die Richtung, sehr unsicher. Zwei: Preisbereich, meist richtig. Drei: fester Preis, fast sicher. Eine Runde macht denselben Tipp genauer, mitunter berichtigt sich der Wirt. Tratsch gibt es auch zu Räubern und Baustellen. Die Zeitung nennt Feste, Feiertage und Sichtungen (können veraltet sein). Das Postamt liefert verlässliche Preise und Meldungen.'],
     ['sym:geldverleiher', 'Geld leihen', 'Kredit gibt es bis zu 50 % deines Vermögens, mit 2 % Zinsen pro Tag. Zurückzahlen geht jederzeit beim Geldverleiher.'],
     ['sym:leibwaechter', 'Verbesserungen', 'Größerer Karren, Maultier und Leibwächter machen dich schneller, sicherer und reicher. Sie kosten Lohn pro Tag.'],
     ['sym:taler', 'Wertung', 'Vermögen = Bargeld + Ware zum Grundpreis − Schulden. Tageslimit: Vermögen nach Tag 45. Vermögensziel: 10 000 Taler in höchstens 100 Tagen, je schneller desto besser.']];
